@@ -67,7 +67,11 @@ export function HalftoneField() {
       baseCanvas.height = Math.round(height * dpr);
       baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
       baseCtx.clearRect(0, 0, width, height);
-      if (document.documentElement.dataset.reduceMotion === "1") {
+      const root = document.documentElement;
+      const effectsDisabled = root.dataset.reduceMotion === "1"
+        || root.dataset.fastApp === "1"
+        || root.dataset.reduceBackground === "1";
+      if (effectsDisabled) {
         baseReady = false;
         return;
       }
@@ -136,7 +140,8 @@ export function HalftoneField() {
       p.x += (t.x - p.x) * .34;
       p.y += (t.y - p.y) * .34;
       paint();
-      if (p.active) rafRef.current = requestAnimationFrame(tick);
+      const settled = Math.abs(t.x - p.x) < 0.35 && Math.abs(t.y - p.y) < 0.35;
+      if (p.active && !settled) rafRef.current = requestAnimationFrame(tick);
       else stop();
     };
 
@@ -147,7 +152,8 @@ export function HalftoneField() {
     };
 
     const move = (event) => {
-      if (!fine.matches || document.documentElement.dataset.reduceMotion === "1") return;
+      const root = document.documentElement;
+      if (!fine.matches || root.dataset.reduceMotion === "1" || root.dataset.fastApp === "1" || root.dataset.reduceBackground === "1") return;
       targetRef.current = { x: event.clientX, y: event.clientY };
       pointerRef.current.active = true;
       start();
@@ -161,7 +167,7 @@ export function HalftoneField() {
       buildBase();
       paint();
     });
-    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-accent", "data-reduce-motion"] });
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-accent", "data-reduce-motion", "data-fast-app", "data-reduce-background"] });
 
     resize();
     window.addEventListener("resize", resize, { passive: true });
@@ -363,28 +369,51 @@ function useConnectivityStatus() {
   useEffect(() => {
     let active = true;
     let firebaseUnsubscribe = () => {};
-    const setStatus = (connected) => {
+    let offlineTimer = 0;
+
+    // The banner describes the device's internet connection, not Firebase's
+    // realtime socket. A Firebase websocket can reconnect independently while
+    // the browser is online, so it must never trigger the public offline banner.
+    const markOnline = () => {
       if (!active) return;
-      document.documentElement.dataset.offline = connected ? "0" : "1";
+      if (offlineTimer) window.clearTimeout(offlineTimer);
+      offlineTimer = 0;
+      document.documentElement.dataset.offline = "0";
     };
 
-    const onBrowserOnline = () => setStatus(true);
-    const onBrowserOffline = () => setStatus(false);
+    const markOffline = () => {
+      if (!active || offlineTimer || document.documentElement.dataset.offline === "1") return;
+      // Ignore brief radio handovers and startup/network transitions.
+      offlineTimer = window.setTimeout(() => {
+        offlineTimer = 0;
+        if (active && navigator.onLine === false) {
+          document.documentElement.dataset.offline = "1";
+        }
+      }, 2000);
+    };
 
-    setStatus(navigator.onLine !== false);
+    const onBrowserOnline = () => markOnline();
+    const onBrowserOffline = () => markOffline();
+
+    if (navigator.onLine === false) markOffline();
+    else markOnline();
     window.addEventListener("online", onBrowserOnline);
     window.addEventListener("offline", onBrowserOffline);
 
+    // Firebase connectivity remains useful for resuming queued writes, but is
+    // deliberately independent from the browser's internet-status banner.
     void watchFirebaseConnection((connected) => {
-      setStatus(navigator.onLine !== false && connected);
       if (connected) void flushPendingWrites();
     }).then((unsubscribe) => {
       if (!active) unsubscribe?.();
       else if (typeof unsubscribe === "function") firebaseUnsubscribe = unsubscribe;
+    }).catch((error) => {
+      console.warn("Firebase reconnect monitor could not be started.", error);
     });
 
     return () => {
       active = false;
+      if (offlineTimer) window.clearTimeout(offlineTimer);
       firebaseUnsubscribe?.();
       window.removeEventListener("online", onBrowserOnline);
       window.removeEventListener("offline", onBrowserOffline);
@@ -580,21 +609,23 @@ export function SiteFrame({ children, active = "" }) {
   }, []);
   return <div className="site-shell">
     <HalftoneField />
-    <div className="network-status" role="status" aria-live="polite">OFFLINE — LOCAL PAGES AVAILABLE; CHANGES WILL SYNC WHEN RECONNECTED.</div>
+    <div className="network-status" role="status" aria-live="polite">You are offline. Some live features may be unavailable.</div>
     <div className="ambient ambient-a" /><div className="ambient ambient-b" /><div className="ambient ambient-c" /><div className="grain" />
     <div className="topbar-blur" aria-hidden="true" />
     <header className="topbar">
       <a className="brand-lockup" href={sitePath("/")} aria-label="Gala Luxuria Cup 2027 home"><img className="brand-crest" src={sitePath("/assets/glc27-favicon.png")} alt="" /><span className="brand-copy"><b>Gala Luxuria Cup</b><small>2027</small></span></a>
       <nav aria-label="Primary navigation">
         <a className={`nav-link nav-home ${active === "home" ? "active" : ""}`} href={sitePath("/")}>Home</a>
-        {isStandalonePWA() ? <a className={`nav-link nav-app ${active === "app" ? "active" : ""}`} href={sitePath("/app")}>App</a> : <span className="nav-link nav-app nav-disabled" aria-disabled="true" title="Available in the installed GLC27 app">App</span>}
+        <a className={`nav-link nav-glc27 ${active === "glc27" ? "active" : ""}`} href={sitePath("/glc27")}>GLC27</a>
+        <a className={`nav-link nav-questionnaire ${active === "questionnaire" ? "active" : ""}`} href={sitePath("/questionnaire")}>Registration</a>
+        {isStandalonePWA() ? <a className={`nav-link nav-app ${active === "app" ? "active" : ""}`} href={sitePath("/app")}>App</a> : null}
         <a className={`nav-link nav-settings ${active === "settings" ? "active" : ""}`} href={sitePath("/settings")}>Settings</a>
         <a className={`nav-link nav-about ${active === "about" ? "active" : ""}`} href={sitePath("/about")}>About</a>
       </nav>
-      <div className="live-indicator">THE *DRAFTS* / GLC27</div>
+      <div className="live-indicator">OFFICIAL TOURNAMENT EXPERIENCE</div>
     </header>
     {children}
-    <footer className="site-footer"><span>Gala Luxuria Cup 2027</span><span>The <i>DRAFTS</i> / GLC27</span></footer>
+    <footer className="site-footer"><span>Gala Luxuria Cup 2027</span><span>GLC27 / Official Tournament</span></footer>
   </div>;
 }
 

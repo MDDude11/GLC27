@@ -1,5 +1,4 @@
-export const ADMIN_SESSION_KEY = "glt_drafts_internal_admin_v11";
-export const ADMIN_PASSWORD = import.meta.env?.VITE_ADMIN_PASSWORD || "DRAFTSADMIN11";
+export const ADMIN_SESSION_KEY = "glc27_admin_session_v2";
 export const INTERNAL_MATCH_PREFIX = "custom-";
 export const LEGACY_INTERNAL_MATCH_PREFIX = "ITB11-";
 export const INTERNAL_STORAGE_KEY = "glt_drafts_internal_matches_v11";
@@ -87,4 +86,27 @@ export function fixtureFromInternalMatch(match) {
     internal: true,
     teams: match.teams
   };
+}
+
+// Session marker controls the admin UI only. Firebase Authentication and database rules enforce access.
+export function isAdminSessionActive() {
+  try {
+    return typeof sessionStorage !== "undefined" && sessionStorage.getItem(ADMIN_SESSION_KEY) === "active";
+  } catch {
+    return false;
+  }
+}
+
+export function startAdminSession() {
+  try {
+    sessionStorage.setItem(ADMIN_SESSION_KEY, "active");
+  } catch {
+    // The current view still receives its local unlocked state; persistence is optional.
+  }
+}
+
+export function endAdminSession() {
+  try {
+    sessionStorage.removeItem(ADMIN_SESSION_KEY);
+  } catch {}
 }

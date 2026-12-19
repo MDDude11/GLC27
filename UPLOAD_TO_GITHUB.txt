@@ -1,39 +1,17 @@
-GLC27 ITB v23.7.0 — PWA theming fixes, popup polish and viewer ball-by-ball
+GLC27 v23.8.6 — LOCAL TESTING PACKAGE
 
-Copy the CONTENTS of this folder into the repository root, not the containing folder itself.
-The repository root must directly contain .github, public, src, package.json, package-lock.json, vite.config.js and the HTML entry files.
+This source package is intended for local testing. Do not copy it over a live repository, push it to GitHub, or deploy it until the administrator account, App Check, SMTP delivery and Realtime Database rules have been configured and tested.
 
-VERIFY REPOSITORY BEFORE GIT COMMANDS
-cd /d "C:\Users\manis\Downloads\GLC27_v11_FIXED\GLC27_v11_FIXED"
-git rev-parse --show-toplevel
-git status
-
-EXPECTED REPOSITORY ROOT
-C:/Users/manis/Downloads/GLC27_v11_FIXED/GLC27_v11_FIXED
-
-COMMIT + PUSH
-git add -A
-git commit -m "Release ITB v22 scorer controls and reliability fixes"
-git push origin main
-git log -2 --oneline
-
-GitHub Actions will run:
+Local frontend checks:
   npm ci
   npm run lint
+  npm run check-imports
   npm run build
-  npm run verify-build
+  npm run preview
 
-Do not run Git commands from the downloaded/source-folder path unless git rev-parse --show-toplevel confirms the repository root above.
+Open the questionnaire at:
+  http://localhost:4173/questionnaire.html
 
-Verification focus:
-  - production build completes and verify-build passes
-  - service-worker cache is glc27-v23-shell-v1
-  - scorer.html remains the stable scorer entry point
-  - Standalone scoring works after two wickets or one wicket plus one retirement
-  - EDIT MANUALLY adjusts either team by +1, +2, +5, -5, -2 or -1 without changing delivery statistics
-  - popup headers condense while scrolling in normal and compact modes
-  - Sound effects is off by default and click tune follows the setting
-  - RESET DEMO requires the scorer password
-  - supplied Gala Luxuria Cup 2027 emblem is registered as the favicon
-  - tied stages expose recursive BEGIN SUPER OVER controls
-  - main match + all Super Overs appear in viewer progression and scorecard
+For the registration email to work locally, start the Firebase Auth, Realtime Database and Functions emulators and provide local SMTP values in functions/.secret.local. See README.md and functions/README.md for the setup instructions.
+
+Production email delivery sends one PDF only to manaansh2@gmail.com. The applicant receives an on-screen confirmation and can download their PDF; the applicant email is used only as the reply-to address.

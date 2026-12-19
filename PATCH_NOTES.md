@@ -1,3 +1,37 @@
+# v23.8.6 — Security, connectivity, performance and registration contrast
+
+- Replaced the client-side administrator password model with Firebase Email/Password Authentication restricted to the verified `manaansh2@gmail.com` account.
+- Tightened Realtime Database writes to the verified administrator identity; private match and internal player-stat collections are administrator-only. Public match data remains public-read for live viewers.
+- Made legacy internal-match migration fail closed so the administrator workspace does not unlock if private migration fails.
+- Added App Check verification with single-use token consumption, fixed recipient delivery to `manaansh2@gmail.com`, allowed-origin checks, PDF validation and request throttling for registration email delivery. Applicant emails are used as reply-to only; no applicant email-copy option is presented.
+- Added a two-second offline grace period based on browser network state only. Realtime database reconnects no longer create a false offline banner.
+- Added explicit light/dark form colour tokens and corrected contrast for labels, helper text, inputs, policy copy, calendar states, committee fields and submission/error states.
+- Halftone pointer animation now stops when the pointer settles and skips raster generation when fast-app or reduced-background settings are enabled.
+- Improved narrow-phone form layout, updated the PWA shell cache and refreshed the package version.
+
+## v23.8.2 — Custom GLC27 registration form
+
+- Replaced the closed questionnaire placeholder with a complete multi-section player registration form.
+- Added age (10–18) and gender (Male/Female) dropdowns; cricket roles are Batter, Bowler and All-rounder.
+- GLT10CUP 2026 team and feedback fields are conditionally displayed only when the player answers Yes.
+- Added a custom May 1–July 20, 2027 calendar with date toggle and double-click range selection.
+- Added availability time selection, a detailed attendance/rescheduling notice and declarations.
+- Added server-delivered PDF registration to the organiser mailbox, with a local PDF download for applicants.
+
+# GLC27 v23.8.0
+
+## v23.8.0 — GLC27-only direction, evaluation workspace and questionnaire foundation
+
+- Retired the public Drafts programme selector and public match-archive experience. Legacy routes now open the locked GLC27 hub.
+- Migrated the player-evaluation scoring workflow into the restricted GLC27 admin workspace.
+- Implemented the 100-point rubric: Batting 20, Bowling 20, Adaptability 20, Fielding 10, Captaincy 10, Discipline 10 and Reliability 10. Scores are clamped to category maximums and the total updates live.
+- Added Local evaluation records with save, refresh, ranking and delete support; the new assessment data is not sent to the currently open Firebase database.
+- Added a questionnaire page and reusable schema-based renderer, validation and Firebase submission path. The question configuration is deliberately empty and inactive until organisers add approved questions.
+- Replaced the former client-side password checks with verified Firebase Authentication for organiser-only tools and matching Realtime Database rules.
+- Updated navigation, page copy, PWA manifests, cache versioning and responsive polish to reflect the GLC27-only direction.
+
+---
+
 # ITB v23.7 — PWA theming fixes, popup polish and viewer ball-by-ball
 
 ## v23.7.0
@@ -139,7 +173,7 @@ No ordinary scoring rules, Firebase schema or match lifecycle semantics were int
 - Added the supplied Gala Luxuria Cup 2027 emblem as the browser favicon across the site's HTML entry points.
 
 ### Demo reset protection
-- **RESET DEMO** in matches.html now requires the scorer password **DRAFTS27** before reset confirmation.
+- **RESET DEMO** in matches.html is restricted to the verified organiser session.
 
 ### UI polish
 - Added a compact official-tools treatment around manual score editing.
@@ -190,3 +224,32 @@ The build previously labelled v21 was formally treated as v20.
 - Refined Programme Drafts hover treatment.
 - Refined halftone interaction architecture and viewer production constants.
 - Fixed the viewer MAX_WICKETS reference issue.
+
+
+## v23.8.1 — Registration page naming
+- Renamed the public questionnaire experience to **Registration for GLC27**.
+- Updated the page heading, browser title, navigation label and registration-closed messaging.
+- Registration questions remain intentionally unpublished; no responses are collected while the form is closed.
+- Localhost-only testing; no GitHub deployment performed.
+
+## v23.8.3 — Registration refinement
+
+- Refined the GLC27 registration form with high-contrast section themes and narrow-screen layouts.
+- Limited the availability calendar to 1 May–20 July 2027; 21–31 July remain visible but disabled.
+- Added conditional GLT10CUP 2026 team selection and feedback, date-specific availability details, and an organising-committee application.
+- Added required parent/guardian acknowledgement for applicants under 18.
+- Replaced the availability policy with the organiser-supplied GLC27 commitment and rescheduling terms.
+- Added registration PDF generation and a Firebase Functions SMTP endpoint that sends the PDF only to the organiser mailbox; applicants can download their own copy.
+- Moved organiser controls behind collapsed access sections and removed public-facing local-test/developer copy.
+- Added a honeypot field for the registration email endpoint and refreshed the PWA shell cache identifier.
+
+
+
+## v23.8.4 — Authentication, registration delivery and connection stability
+- Replaced client-embedded organiser/scorer passwords with verified Firebase Email/Password Authentication for `manaansh2@gmail.com`.
+- Restricted writes to public match records and all access to internal match/player-stat paths to the verified organiser account.
+- Added one-time Firebase App Check verification to the registration email endpoint, origin restrictions, input validation and request throttling.
+- Registration PDFs are emailed only to the organiser; applicants receive an on-screen PDF download option only.
+- Added a two-second offline-state grace period to suppress transient connection banners during page startup and network handover.
+- Moved Firebase Auth, Database and Functions emulator setup into the local development workflow; bumped PWA cache version.
+- Removed obsolete password references from deployment documentation and CI configuration.

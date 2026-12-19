@@ -1,7 +1,7 @@
 {
-  "name": "glt-drafts-2027-itb23-firebase-pwa-stable",
+  "name": "glc27-tournament-pwa",
   "private": true,
-  "version": "23.7.0",
+  "version": "23.8.6",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -20,5 +20,5 @@
   "devDependencies": {
     "typescript": "^5.9.2"
   },
-  "description": "Gala Luxuria Cup 2027 internal test build with app controls, progressive release notes, fixed modal geometry, responsive scorer controls and PWA live-score features."
+  "description": "Gala Luxuria Cup 2027 tournament PWA with a restricted organiser workspace, player evaluation and questionnaire support."
 }

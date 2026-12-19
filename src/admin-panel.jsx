@@ -1,8 +1,9 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ComicTitle, Modal } from "./components.jsx";
-import { ADMIN_ROSTER, ADMIN_PASSWORD, createEmptyInternalMatch, createInternalMatchId } from "./admin.js";
+import { ADMIN_ROSTER, createEmptyInternalMatch, createInternalMatchId, startAdminSession, endAdminSession } from "./admin.js";
 import { createInternalMatch, deleteInternalMatch, listInternalMatches } from "./store.js";
-import { writeFirebaseNotification } from "./firebase.js";
+import { observeAdminAuth, signInAdmin, signOutAdmin, writeFirebaseNotification } from "./firebase.js";
+import { matchPath, scorerPath } from "./data.js";
 
 
 const accents = ["#ff675d", "#76caff", "#efff3f", "#c39aff", "#ffb160", "#74d79a"];
@@ -11,6 +12,7 @@ const defaultDate = today.toISOString().slice(0, 10);
 
 export default function AdminPanel() {
   const [unlocked, setUnlocked] = useState(false);
+  const [authReady, setAuthReady] = useState(false);
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [matches, setMatches] = useState({});
@@ -22,7 +24,7 @@ export default function AdminPanel() {
   const [pushBody, setPushBody] = useState("");
   const [pushBusy, setPushBusy] = useState(false);
   const [form, setForm] = useState(() => ({
-    label: "Internal Test Match",
+    label: "New Match",
     date: defaultDate,
     time: "19:00",
     venue: "",
@@ -38,19 +40,60 @@ export default function AdminPanel() {
     setMatches(all);
   };
 
-  const unlock = (e) => {
+  useEffect(() => {
+    let active = true;
+    let unsubscribe = () => {};
+    void observeAdminAuth((user) => {
+      if (!active) return;
+      const authorised = Boolean(user);
+      setUnlocked(authorised);
+      setAuthReady(true);
+      if (authorised) {
+        startAdminSession();
+        void loadMatches().catch((loadError) => {
+          console.error("Could not load organiser matches.", loadError);
+          setError("The organiser workspace could not be loaded. Please try again.");
+        });
+      } else {
+        endAdminSession();
+        setMatches({});
+      }
+    }).then((fn) => {
+      if (!active) fn?.();
+      else if (typeof fn === "function") unsubscribe = fn;
+    }).catch((authError) => {
+      if (active) {
+        setAuthReady(true);
+        setError("Administrator sign-in is temporarily unavailable. Please try again.");
+      }
+      console.error("Administrator authentication could not be initialised.", authError);
+    });
+    return () => { active = false; unsubscribe?.(); };
+  }, []);
+
+  const unlock = async (e) => {
     e.preventDefault();
-    if (password === ADMIN_PASSWORD) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await signInAdmin(password);
+      startAdminSession();
       setUnlocked(true);
-      setError("");
-      void loadMatches();
-    } else setError("Incorrect admin password.");
+      setPassword("");
+    } catch (authError) {
+      setError(authError.message || "Administrator sign-in failed. Check the password and try again.");
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const exit = () => {
+  const exit = async () => {
+    endAdminSession();
     setUnlocked(false);
     setPassword("");
-    setStatus("Admin mode exited. Password required to re-enter.");
+    setStatus("");
+    try { await signOutAdmin(); } catch (authError) { console.error("Administrator sign-out failed.", authError); }
   };
 
   const setPlayer = (side, index, value) => {
@@ -60,7 +103,7 @@ export default function AdminPanel() {
   const create = async (e) => {
     e.preventDefault();
     if (busy) return;
-    if (!navigator.onLine) return setStatus("No internet connection. Reconnect before creating an internal match.");
+    if (!navigator.onLine) return setStatus("No internet connection. Reconnect before creating a match.");
     const a = form.teamAPlayers.filter(Boolean);
     const b = form.teamBPlayers.filter(Boolean);
     if (a.length !== 3 || b.length !== 3) return setStatus("Each team must have exactly 3 players.");
@@ -73,17 +116,17 @@ export default function AdminPanel() {
       const match = createEmptyInternalMatch({ id, label: form.label.trim() || id, date: form.date, time: form.time, venue: form.venue.trim(), teamA, teamB });
       await createInternalMatch(match);
       await loadMatches();
-      setStatus(`Created ${match.label}. Saved to Firebase matches/${id}.`);
+      setStatus(`Created ${match.label}.`);
     } catch (error) {
       console.error(error);
-      setStatus("Match creation failed. Check Firebase connectivity and try again.");
+      setStatus("The match could not be created. Please try again.");
     } finally { setBusy(false); }
   };
 
   const remove = async (match) => {
     if (!match?.id || busy || deletingId) return;
     const confirmed = window.confirm(
-      `Delete ${match.label}? This permanently removes the internal Firebase match and its saved result.`
+      `Delete ${match.label}? This permanently removes the match and its saved result.`
     );
     if (!confirmed) return;
 
@@ -95,7 +138,7 @@ export default function AdminPanel() {
       setStatus(`Deleted ${match.label}.`);
     } catch (error) {
       console.error(error);
-      setStatus("Match deletion failed. Check Firebase connectivity and try again.");
+      setStatus("The match could not be deleted. Please try again.");
     } finally {
       setDeletingId("");
     }
@@ -114,23 +157,22 @@ export default function AdminPanel() {
       setStatus("Notification published for subscribed GLC27 devices.");
     } catch (error) {
       console.error(error);
-      setStatus("Notification send failed. Check Firebase connectivity.");
+      setStatus("The notification could not be sent. Please try again.");
     } finally { setPushBusy(false); }
   };
 
-  if (!unlocked) return <section className="admin-gate comic-panel paper-panel">
-    <span className="panel-kicker">RESTRICTED / INTERNAL TEST BUILD</span>
-    <ComicTitle as="h2">Admin <i>mode.</i></ComicTitle>
-    <p>Separate internal test-match control. Custom match IDs are stored in the shared matches feed.</p>
+  if (!authReady) return <section className="admin-gate" aria-live="polite"><p>Checking access…</p></section>;
+
+  if (!unlocked) return <section className="admin-gate">
     <form className="admin-password-form" onSubmit={unlock}>
-      <label>Admin password<input type="password" value={password} onChange={(e) => { setPassword(e.target.value); setError(""); }} placeholder="Enter secret password" autoComplete="off" /></label>
-      {error && <div className="form-error">{error}</div>}
-      <button className="comic-button primary" type="submit">Unlock admin mode <span>→</span></button>
+      <label>Password<input type="password" value={password} onChange={(e) => { setPassword(e.target.value); setError(""); }} placeholder="Administrator password" autoComplete="current-password" required /></label>
+      {error && <div className="form-error" role="alert">{error}</div>}
+      <button className="comic-button primary" type="submit" disabled={busy}>{busy ? "Signing in…" : "Continue →"}</button>
     </form>
   </section>;
 
   return <section className="admin-mode comic-panel dark-panel">
-    <div className="panel-heading"><div><span className="panel-kicker">INTERNAL ADMIN / MATCHES STORE</span><ComicTitle as="h2">Build a <i>match.</i></ComicTitle></div><button type="button" className="modal-close-button close-button offline-safe" onClick={exit}>Exit admin ×</button></div>
+    <div className="panel-heading"><div><span className="panel-kicker">GLC27 ADMIN / MATCHES</span><ComicTitle as="h2">Create a <i>match.</i></ComicTitle></div><button type="button" className="modal-close-button close-button offline-safe" onClick={exit}>Exit admin ×</button></div>
     <div className="admin-inner">
       <form className="admin-match-form" onSubmit={create}>
         <div className="admin-form-grid">
@@ -143,7 +185,7 @@ export default function AdminPanel() {
         <div className="admin-form-actions"><button className="comic-button primary" type="submit" disabled={busy}>{busy ? "Saving…" : "Create match ↗"}</button><button type="button" className="back-button offline-safe" onClick={() => { setForm({ ...form, teamAPlayers: ["", "", ""], teamBPlayers: ["", "", ""] }); setStatus(""); }}>Clear players</button></div>
       </form>
       {status && <div className="admin-status" role="status">{status}</div>}
-      <div className="admin-match-list"><div className="admin-list-heading"><span className="panel-kicker">CREATED INTERNAL MATCHES</span><button type="button" className="small-control offline-safe" onClick={loadMatches}>Refresh ↻</button></div>{Object.values(matches).sort((a,b) => String(b.createdAt).localeCompare(String(a.createdAt))).map((match) => <article className="admin-match-item" key={match.id}><div><b>{match.label}</b><span>{match.date} · {match.time}{match.venue ? ` · ${match.venue}` : ""}</span><small>{match.teams?.A?.name} · {match.teams?.A?.players?.join(" / ")} <br /> {match.teams?.B?.name} · {match.teams?.B?.players?.join(" / ")}</small></div><div className="admin-match-actions"><span className="admin-created-note">Created. Open it later from Home → Matches.</span><button type="button" className="comic-button delete-card-button" onClick={() => remove(match)} disabled={busy || !!deletingId}>{deletingId === match.id ? "Deleting…" : "Delete ×"}</button></div></article>)}{!Object.keys(matches).length && <div className="empty-state">No internal matches yet.</div>}</div>
+      <div className="admin-match-list"><div className="admin-list-heading"><span className="panel-kicker">GLC27 MATCHES</span><button type="button" className="small-control offline-safe" onClick={loadMatches}>Refresh ↻</button></div>{Object.values(matches).sort((a,b) => String(b.createdAt).localeCompare(String(a.createdAt))).map((match) => <article className="admin-match-item" key={match.id}><div><b>{match.label}</b><span>{match.date} · {match.time}{match.venue ? ` · ${match.venue}` : ""}</span><small>{match.teams?.A?.name} · {match.teams?.A?.players?.join(" / ")} <br /> {match.teams?.B?.name} · {match.teams?.B?.players?.join(" / ")}</small></div><div className="admin-match-actions"><div className="admin-match-open-links"><a href={matchPath(match.id)}>Viewer ↗</a><a href={scorerPath(match.id)}>Scorer ↗</a></div><button type="button" className="comic-button delete-card-button" onClick={() => remove(match)} disabled={busy || !!deletingId}>{deletingId === match.id ? "Deleting…" : "Delete ×"}</button></div></article>)}{!Object.keys(matches).length && <div className="empty-state">No matches have been created yet.</div>}</div>
       <div className="admin-bottom-tools"><span className="admin-created-note">DEVICE MESSAGING</span><button type="button" className="small-control offline-safe" onClick={() => setPushOpen(true)}>Push Notifications</button></div>
       {pushOpen && <Modal onClose={() => setPushOpen(false)} className="admin-push-modal paper-panel" ariaLabel="Push notifications"><div className="modal-heading"><div><span className="panel-kicker">ADMIN / DEVICE MESSAGING</span><ComicTitle as="h2">Push <i>notifications.</i></ComicTitle></div><button type="button" className="modal-close-button close-button" onClick={() => setPushOpen(false)}>Close ×</button></div><form className="admin-push-form" onSubmit={sendPush}><label>Notification title<input value={pushTitle} onChange={(e) => setPushTitle(e.target.value)} maxLength={120} placeholder="GLC27 update" /></label><label>Message<textarea value={pushBody} onChange={(e) => setPushBody(e.target.value)} maxLength={500} rows={5} placeholder="Your message to subscribed devices" /></label><small className="settings-footnote">Broadcasts to devices that have notifications enabled in the installed Android PWA.</small><div className="modal-actions"><button type="button" className="back-button viewer-family" onClick={() => setPushOpen(false)}>Cancel</button><button className="comic-button primary" type="submit" disabled={pushBusy}>{pushBusy ? "Sending…" : "Send notification ↗"}</button></div></form></Modal>}
     </div>

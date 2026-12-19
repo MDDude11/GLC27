@@ -1,4 +1,4 @@
-const CACHE = "glc27-v23.7-shell-v1";
+const CACHE = "glc27-v23.8.6-shell-v1";
 const BASE = new URL("./", self.registration.scope).pathname;
 const NAVIGATION_TIMEOUT_MS = 3500;
 const LOCAL_PAGES = [
@@ -6,6 +6,10 @@ const LOCAL_PAGES = [
   "404.html",
   "programme",
   "programme.html",
+  "glc27",
+  "glc27.html",
+  "questionnaire",
+  "questionnaire.html",
   "matches",
   "matches.html",
   "match",
@@ -92,7 +96,7 @@ self.addEventListener("install", (event) => {
         const body = await fallback.text();
         const headers = new Headers(fallback.headers);
         headers.set("Content-Type", "text/html; charset=utf-8");
-        for (const route of ["programme", "matches", "match", "scorer", "settings", "about", "app"]) {
+        for (const route of ["programme", "glc27", "questionnaire", "matches", "match", "scorer", "settings", "about", "app"]) {
           await cache.put(absolute(route), new Response(body, { status: 200, headers }));
         }
       }

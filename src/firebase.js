@@ -9,15 +9,18 @@ const firebaseConfig = {
 };
 
 const MATCHES_ROOT = "matches";
-const LEGACY_INTERNAL_ROOT = "internalMatches";
+const INTERNAL_MATCH_ROOT = "internalMatches";
 const LEGACY_INTERNAL_PREFIX = "ITB11-";
 const INTERNAL_MATCH_PREFIX = "custom-";
+const ADMIN_EMAIL_ADDRESS = "manaansh2@gmail.com";
 const isInternalMatchRecord = (id = "") => {
   const value = String(id);
   return value.startsWith(INTERNAL_MATCH_PREFIX) || value.startsWith(LEGACY_INTERNAL_PREFIX);
 };
 
 let firebasePromise;
+let firebaseAuthPromise;
+let registrationAppCheckPromise;
 
 function firebaseRestUrl(path = "") {
   const base = firebaseConfig.databaseURL.replace(/\/$/, "");
@@ -50,16 +53,73 @@ async function getFirebaseRest(path = "") {
   return response.json();
 }
 
-async function setFirebaseRest(path, value) {
-  const response = await fetchWithTimeout(firebaseRestUrl(path), {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(value)
-  });
-  if (!response.ok) {
-    throw new Error(`Firebase REST PUT failed (${response.status})`);
+async function setFirebaseSdk(path, value) {
+  // Client-side guard for clearer failures; Realtime Database rules remain the
+  // actual security boundary and independently verify the Firebase ID token.
+  const { auth } = await loadFirebaseAuth();
+  if (!isAdminUser(auth.currentUser)) {
+    throw new Error("Administrator sign-in is required for this action.");
   }
-  return response.json();
+  const { database, ref, set } = await loadFirebase();
+  await set(ref(database, path), value);
+  return value;
+}
+
+async function getFirebaseSdk(path) {
+  const { database, ref, get } = await loadFirebase();
+  const snapshot = await get(ref(database, path));
+  return snapshot.exists() ? snapshot.val() : null;
+}
+
+function firebaseMatchPath(matchId) {
+  const root = isInternalMatchRecord(matchId) ? INTERNAL_MATCH_ROOT : MATCHES_ROOT;
+  return `${root}/${encodeURIComponent(matchId)}`;
+}
+
+function isAdminUser(user) {
+  return Boolean(
+    user &&
+    String(user.email || "").toLowerCase() === ADMIN_EMAIL_ADDRESS &&
+    user.emailVerified === true
+  );
+}
+
+export async function signInAdmin(password) {
+  if (!String(password || "")) throw new Error("Enter the administrator password.");
+  const { auth, signInWithEmailAndPassword, signOut, sendEmailVerification } = await loadFirebaseAuth();
+  const credential = await signInWithEmailAndPassword(auth, ADMIN_EMAIL_ADDRESS, String(password));
+  await credential.user.reload();
+  const user = auth.currentUser || credential.user;
+  if (!isAdminUser(user)) {
+    if (!user.emailVerified) {
+      try { await sendEmailVerification(user); } catch {}
+      await signOut(auth);
+      throw new Error("Verify the administrator email address using the link we sent, then sign in again.");
+    }
+    await signOut(auth);
+    throw new Error("This account is not authorised for administrator access.");
+  }
+  await user.getIdToken(true);
+  try {
+    // Do not unlock the organiser workspace if old test matches could not be
+    // moved out of the public-read collection.
+    await migrateInternalMatchesFromPublicRoot();
+  } catch (migrationError) {
+    await signOut(auth);
+    console.error("Legacy private-match migration failed.", migrationError);
+    throw new Error("Administrator access could not be opened because older test matches could not be secured. Please try again or contact support.");
+  }
+  return user;
+}
+
+export async function signOutAdmin() {
+  const { auth, signOut } = await loadFirebaseAuth();
+  if (auth.currentUser) await signOut(auth);
+}
+
+export async function observeAdminAuth(onChange) {
+  const { auth, onAuthStateChanged } = await loadFirebaseAuth();
+  return onAuthStateChanged(auth, (user) => onChange(isAdminUser(user) ? user : null));
 }
 
 function pollFirebaseMatch(matchId, onMatch, interval = FIREBASE_POLL_MS) {
@@ -68,7 +128,9 @@ function pollFirebaseMatch(matchId, onMatch, interval = FIREBASE_POLL_MS) {
   const poll = async () => {
     if (!active) return;
     try {
-      const value = await getFirebaseRest(`${MATCHES_ROOT}/${encodeURIComponent(matchId)}`);
+      const value = isInternalMatchRecord(matchId)
+        ? await getFirebaseSdk(firebaseMatchPath(matchId))
+        : await getFirebaseRest(firebaseMatchPath(matchId));
       if (active) onMatch(value ?? null);
     } catch (error) {
       if (active) console.warn(`Firebase REST polling failed for ${matchId}.`, error);
@@ -106,19 +168,24 @@ function pollFirebaseMatches(onMatches, interval = FIREBASE_POLL_MS) {
 
 async function loadFirebase() {
   if (!firebasePromise) {
-    firebasePromise = Promise.race([
-      Promise.all([
-        import("https://www.gstatic.com/firebasejs/12.18.0/firebase-app.js"),
-        import("https://www.gstatic.com/firebasejs/12.18.0/firebase-database.js")
-      ]),
-      new Promise((_, reject) => {
-        window.setTimeout(() => reject(new Error("Firebase SDK load timed out.")), FIREBASE_READ_TIMEOUT_MS);
-      })
-    ]).then(([appModule, databaseModule]) => {
+    let timeoutId = 0;
+    const sdkImports = Promise.all([
+      import("https://www.gstatic.com/firebasejs/12.18.0/firebase-app.js"),
+      import("https://www.gstatic.com/firebasejs/12.18.0/firebase-database.js")
+    ]);
+    const sdkTimeout = new Promise((_, reject) => {
+      timeoutId = window.setTimeout(() => reject(new Error("Firebase SDK load timed out.")), FIREBASE_READ_TIMEOUT_MS);
+    });
+    firebasePromise = Promise.race([sdkImports, sdkTimeout]).finally(() => {
+      if (timeoutId) window.clearTimeout(timeoutId);
+    }).then(([appModule, databaseModule]) => {
       const app = appModule.initializeApp(firebaseConfig);
       const database = databaseModule.getDatabase(app, firebaseConfig.databaseURL);
+      const localHost = ["localhost", "127.0.0.1"].includes(window.location.hostname);
+      if (localHost) databaseModule.connectDatabaseEmulator(database, "127.0.0.1", 9000);
 
       return {
+        app,
         database,
         ref: databaseModule.ref,
         onValue: databaseModule.onValue,
@@ -134,6 +201,62 @@ async function loadFirebase() {
   return firebasePromise;
 }
 
+async function loadFirebaseAuth() {
+  if (!firebaseAuthPromise) {
+    firebaseAuthPromise = Promise.all([
+      loadFirebase(),
+      import("https://www.gstatic.com/firebasejs/12.18.0/firebase-auth.js")
+    ]).then(([firebase, authModule]) => {
+      const localHost = ["localhost", "127.0.0.1"].includes(window.location.hostname);
+      const auth = authModule.getAuth(firebase.app);
+      if (localHost) authModule.connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
+      return {
+        ...firebase,
+        auth,
+        signInWithEmailAndPassword: authModule.signInWithEmailAndPassword,
+        signOut: authModule.signOut,
+        sendEmailVerification: authModule.sendEmailVerification,
+        onAuthStateChanged: authModule.onAuthStateChanged
+      };
+    }).catch((error) => {
+      firebaseAuthPromise = undefined;
+      throw error;
+    });
+  }
+  return firebaseAuthPromise;
+}
+
+
+export async function getRegistrationAppCheckToken() {
+  const localHost = ["localhost", "127.0.0.1"].includes(window.location.hostname);
+  if (localHost) return ""; // The Functions emulator bypasses App Check verification locally.
+
+  const siteKey = String(import.meta.env?.VITE_FIREBASE_APPCHECK_SITE_KEY || "").trim();
+  if (!siteKey) {
+    throw new Error("Secure registration is not configured yet. Please contact the organisers.");
+  }
+
+  if (!registrationAppCheckPromise) {
+    registrationAppCheckPromise = Promise.all([
+      loadFirebase(),
+      import("https://www.gstatic.com/firebasejs/12.18.0/firebase-app-check.js")
+    ]).then(([firebase, appCheckModule]) => ({
+      appCheck: appCheckModule.initializeAppCheck(firebase.app, {
+        provider: new appCheckModule.ReCaptchaV3Provider(siteKey),
+        isTokenAutoRefreshEnabled: true
+      }),
+      getLimitedUseToken: appCheckModule.getLimitedUseToken
+    })).catch((error) => {
+      registrationAppCheckPromise = undefined;
+      throw error;
+    });
+  }
+
+  const { appCheck, getLimitedUseToken } = await registrationAppCheckPromise;
+  const tokenResponse = await getLimitedUseToken(appCheck);
+  if (!tokenResponse?.token) throw new Error("The registration security check could not be completed. Please try again.");
+  return tokenResponse.token;
+}
 
 const NOTIFICATIONS_ROOT = "notifications";
 const FIREBASE_NOTIFICATION_POLL_MS = 4000;
@@ -192,7 +315,7 @@ export async function writeFirebaseNotification({ title, body, kind = "admin", c
     kind,
     createdAt
   };
-  return setFirebaseRest(`${NOTIFICATIONS_ROOT}/${encodeURIComponent(notificationId)}`, payload);
+  return setFirebaseSdk(`${NOTIFICATIONS_ROOT}/${encodeURIComponent(notificationId)}`, payload);
 }
 
 export async function watchFirebaseConnection(onChange) {
@@ -211,8 +334,7 @@ export async function watchFirebaseConnection(onChange) {
 }
 
 /* -------------------------------------------------------------------------- */
-/* One live-match data path: matches/{id}.                                   */
-/* Demo matches and ITB custom matches both use these exact functions.      */
+/* Public matches use matches/{id}; custom/admin matches use internalMatches/{id}. */
 /* -------------------------------------------------------------------------- */
 
 export async function subscribeFirebaseMatch(matchId, onMatch, onError) {
@@ -221,7 +343,7 @@ export async function subscribeFirebaseMatch(matchId, onMatch, onError) {
 
     let fallbackUnsubscribe = null;
     const sdkUnsubscribe = onValue(
-      ref(database, `${MATCHES_ROOT}/${matchId}`),
+      ref(database, firebaseMatchPath(matchId)),
       (snapshot) => {
         onMatch(snapshot.exists() ? snapshot.val() : null);
       },
@@ -249,33 +371,21 @@ export async function subscribeFirebaseMatch(matchId, onMatch, onError) {
 }
 
 export async function writeFirebaseMatch(matchId, match) {
-  return setFirebaseRest(`${MATCHES_ROOT}/${encodeURIComponent(matchId)}`, match);
+  return setFirebaseSdk(`${MATCHES_ROOT}/${encodeURIComponent(matchId)}`, match);
 }
 
 export async function seedFirebaseMatch(matchId, match) {
   const path = `${MATCHES_ROOT}/${encodeURIComponent(matchId)}`;
-  try {
-    const existing = await getFirebaseRest(path);
-    if (existing != null) return existing;
-    const saved = await setFirebaseRest(path, match);
-    const verified = await getFirebaseRest(path);
-    if (verified == null) throw new Error(`Firebase did not persist ${matchId}.`);
-    return saved ?? verified;
-  } catch (restError) {
-    console.warn(`Firebase REST seed failed for ${matchId}; trying SDK.`, restError);
-    try {
-      const { database, ref, get, set } = await loadFirebase();
-      const matchRef = ref(database, path);
-      const snapshot = await get(matchRef);
-      if (snapshot.exists()) return snapshot.val();
-      await set(matchRef, match);
-      const verified = await get(matchRef);
-      return verified.exists() ? verified.val() : null;
-    } catch (sdkError) {
-      console.warn(`Firebase could not seed ${matchId}.`, sdkError);
-      return null;
-    }
-  }
+  const { database, ref, get, set } = await loadFirebase();
+  const matchRef = ref(database, path);
+  const snapshot = await get(matchRef);
+  if (snapshot.exists()) return snapshot.val();
+  const { auth } = await loadFirebaseAuth();
+  if (!isAdminUser(auth.currentUser)) return null;
+  await set(matchRef, match);
+  const verified = await get(matchRef);
+  if (!verified.exists()) throw new Error(`Firebase did not persist ${matchId}.`);
+  return verified.val();
 }
 
 export async function listFirebaseMatches() {
@@ -315,224 +425,107 @@ export async function subscribeFirebaseMatches(onMatches, onError) {
 }
 
 export async function deleteFirebaseMatch(matchId) {
-  const path = `${MATCHES_ROOT}/${encodeURIComponent(matchId)}`;
-  try {
-    await setFirebaseRest(path, null);
-    const verified = await getFirebaseRest(path);
-    if (verified != null) throw new Error(`Firebase did not delete match ${matchId}.`);
-    return true;
-  } catch (restError) {
-    console.warn(`Firebase REST delete failed for ${matchId}; trying SDK.`, restError);
-    const { database, ref, get, set } = await loadFirebase();
-    const matchRef = ref(database, path);
-    await set(matchRef, null);
-    const verified = await get(matchRef);
-    if (verified.exists()) throw new Error(`Firebase did not delete match ${matchId}.`);
-    return true;
-  }
+  await setFirebaseSdk(`${MATCHES_ROOT}/${encodeURIComponent(matchId)}`, null);
+  return true;
 }
 
 /* -------------------------------------------------------------------------- */
-/* Legacy internal-store migration.                                         */
-/* New ITB matches never use internalMatches again.                          */
+/* Private administrator-only match store.                                  */
+/* Older builds placed custom matches in the public matches collection.      */
+/* They are moved here during the first authenticated administrator load.   */
 /* -------------------------------------------------------------------------- */
 
-async function readLegacyInternalMatch(matchId) {
-  const response = await fetch(
-    firebaseRestUrl(`${LEGACY_INTERNAL_ROOT}/${encodeURIComponent(matchId)}`),
-    { method: "GET", cache: "no-store", headers: { Accept: "application/json" } }
-  );
-
-  if (!response.ok) {
-    throw new Error(`Firebase legacy REST GET failed (${response.status})`);
-  }
-
-  return response.json();
-}
-
-async function writeLegacyInternalMatch(matchId, match) {
-  const response = await fetch(
-    firebaseRestUrl(`${LEGACY_INTERNAL_ROOT}/${encodeURIComponent(matchId)}`),
-    {
-      method: "PUT",
-      cache: "no-store",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(match)
-    }
-  );
-
-  if (!response.ok) {
-    throw new Error(`Firebase legacy REST PUT failed (${response.status})`);
-  }
-
-  return response.json();
-}
-
-export async function migrateLegacyInternalMatch(matchId) {
-  if (!String(matchId).startsWith(LEGACY_INTERNAL_PREFIX)) return null;
-
+export async function migrateInternalMatchesFromPublicRoot() {
   const { database, ref, get, set } = await loadFirebase();
-  const targetRef = ref(database, `${MATCHES_ROOT}/${matchId}`);
-  const current = await get(targetRef);
+  const [publicSnapshot, privateSnapshot] = await Promise.all([
+    get(ref(database, MATCHES_ROOT)),
+    get(ref(database, INTERNAL_MATCH_ROOT))
+  ]);
+  const publicMatches = publicSnapshot.exists() ? (publicSnapshot.val() || {}) : {};
+  const privateMatches = privateSnapshot.exists() ? (privateSnapshot.val() || {}) : {};
+  const migrated = { ...privateMatches };
 
-  if (current.exists()) return current.val();
-
-  const legacy = await readLegacyInternalMatch(matchId);
-  if (legacy == null) return null;
-
-  await set(targetRef, legacy);
-  const verified = await get(targetRef);
-  if (!verified.exists()) {
-    throw new Error(`Firebase migration did not persist match ${matchId}.`);
+  for (const [id, publicMatch] of Object.entries(publicMatches)) {
+    if (!isInternalMatchRecord(id) || publicMatch == null) continue;
+    const privateMatch = privateMatches[id];
+    const publicUpdated = Date.parse(publicMatch.updatedAt || publicMatch.createdAt || 0) || 0;
+    const privateUpdated = Date.parse(privateMatch?.updatedAt || privateMatch?.createdAt || 0) || 0;
+    const source = !privateMatch || publicUpdated > privateUpdated ? publicMatch : privateMatch;
+    await set(ref(database, `${INTERNAL_MATCH_ROOT}/${encodeURIComponent(id)}`), source);
+    await set(ref(database, `${MATCHES_ROOT}/${encodeURIComponent(id)}`), null);
+    migrated[id] = source;
   }
-
-  return verified.val();
-}
-
-export async function migrateLegacyInternalMatches() {
-  let legacy = {};
-
-  try {
-    const response = await fetch(
-      firebaseRestUrl(LEGACY_INTERNAL_ROOT),
-      { method: "GET", cache: "no-store", headers: { Accept: "application/json" } }
-    );
-    if (!response.ok) throw new Error(`Firebase legacy REST GET failed (${response.status})`);
-    legacy = (await response.json()) || {};
-  } catch (error) {
-    console.warn("Legacy internal-match migration lookup failed.", error);
-    return {};
-  }
-
-  const migrated = {};
-  for (const [id, match] of Object.entries(legacy)) {
-    if (!String(id).startsWith(LEGACY_INTERNAL_PREFIX) || match == null) continue;
-
-    try {
-      const existing = await migrateLegacyInternalMatch(id);
-      if (existing) migrated[id] = existing;
-    } catch (error) {
-      console.warn(`Could not migrate legacy internal match ${id}.`, error);
-    }
-  }
-
   return migrated;
 }
 
-/* -------------------------------------------------------------------------- */
-/* Compatibility exports for code from older ITB builds.                    */
-/* These names now point to matches/{id}, not internalMatches/{id}.           */
-/* -------------------------------------------------------------------------- */
-
 export async function subscribeFirebaseInternalMatch(matchId, onMatch, onError) {
   try {
-    await migrateLegacyInternalMatch(matchId);
+    await getFirebaseInternalMatch(matchId);
   } catch (error) {
-    console.warn(`Legacy internal match migration skipped for ${matchId}.`, error);
+    onError?.(error);
   }
-
   return subscribeFirebaseMatch(matchId, onMatch, onError);
 }
 
-export function writeFirebaseInternalMatch(matchId, match) {
-  return writeFirebaseMatch(matchId, match);
+export async function writeFirebaseInternalMatch(matchId, match) {
+  return setFirebaseSdk(`${INTERNAL_MATCH_ROOT}/${encodeURIComponent(matchId)}`, match);
 }
 
 export async function seedFirebaseInternalMatch(matchId, match) {
-  try {
-    const migrated = await migrateLegacyInternalMatch(matchId);
-    if (migrated) return migrated;
-  } catch (error) {
-    console.warn(`Legacy internal match migration skipped for ${matchId}.`, error);
-  }
-
-  return seedFirebaseMatch(matchId, match);
+  const existing = await getFirebaseInternalMatch(matchId);
+  if (existing) return existing;
+  await writeFirebaseInternalMatch(matchId, match);
+  return getFirebaseInternalMatch(matchId);
 }
 
 export async function getFirebaseInternalMatch(matchId) {
-  const path = `${MATCHES_ROOT}/${encodeURIComponent(matchId)}`;
-  try {
-    const remote = await getFirebaseRest(path);
-    if (remote != null) return remote;
-  } catch (restError) {
-    console.warn(`Firebase REST read failed for ${matchId}; trying SDK.`, restError);
-  }
+  const path = `${INTERNAL_MATCH_ROOT}/${encodeURIComponent(matchId)}`;
+  const existing = await getFirebaseSdk(path);
+  if (existing != null) return existing;
 
-  try {
-    const { database, ref, get } = await loadFirebase();
-    const snapshot = await get(ref(database, path));
-    if (snapshot.exists()) return snapshot.val();
-  } catch (sdkError) {
-    console.warn(`Firebase SDK read failed for ${matchId}.`, sdkError);
-  }
-
-  try {
-    return await migrateLegacyInternalMatch(matchId);
-  } catch (error) {
-    console.warn(`Legacy internal match fallback failed for ${matchId}.`, error);
-    return null;
-  }
+  // One-time migration fallback for internal records written by v23.8.3.
+  const oldPublicPath = `${MATCHES_ROOT}/${encodeURIComponent(matchId)}`;
+  const legacy = await getFirebaseSdk(oldPublicPath);
+  if (legacy == null) return null;
+  await setFirebaseSdk(path, legacy);
+  await setFirebaseSdk(oldPublicPath, null);
+  return legacy;
 }
 
 export async function listFirebaseInternalMatches() {
-  const all = await listFirebaseMatches();
-
-  try {
-    const migrated = await migrateLegacyInternalMatches();
-    return {
-      ...Object.fromEntries(
-        Object.entries(all).filter(([id]) => isInternalMatchRecord(id))
-      ),
-      ...migrated
-    };
-  } catch (error) {
-    console.warn("Legacy internal-match migration could not complete.", error);
-    return Object.fromEntries(
-      Object.entries(all).filter(([id]) => isInternalMatchRecord(id))
-    );
-  }
+  return migrateInternalMatchesFromPublicRoot();
 }
 
 export async function subscribeFirebaseInternalMatches(onMatches, onError) {
   try {
-    await migrateLegacyInternalMatches();
+    const { database, ref, onValue } = await loadFirebase();
+    let fallbackUnsubscribe = null;
+    const sdkUnsubscribe = onValue(
+      ref(database, INTERNAL_MATCH_ROOT),
+      (snapshot) => onMatches(snapshot.exists() ? (snapshot.val() || {}) : {}),
+      (error) => {
+        console.warn("Private match subscription failed.", error);
+        onError?.(error);
+      }
+    );
+    return () => {
+      sdkUnsubscribe?.();
+      fallbackUnsubscribe?.();
+    };
   } catch (error) {
-    console.warn("Legacy internal-match collection migration skipped.", error);
+    onError?.(error);
+    throw error;
   }
-
-  return subscribeFirebaseMatches(
-    (all) => {
-      onMatches(
-        Object.fromEntries(
-          Object.entries(all || {}).filter(([id]) => isInternalMatchRecord(id))
-        )
-      );
-    },
-    onError
-  );
 }
 
 export async function deleteFirebaseInternalMatch(matchId) {
-  await deleteFirebaseMatch(matchId);
-
-  // Remove the deprecated record as well so a deleted ITB match can never be
-  // resurrected by the legacy migration fallback.
-  try {
-    const response = await fetch(
-      firebaseRestUrl(`${LEGACY_INTERNAL_ROOT}/${encodeURIComponent(matchId)}`),
-      { method: "DELETE", cache: "no-store", headers: { Accept: "application/json" } }
-    );
-    if (!response.ok) {
-      throw new Error(`Firebase legacy REST DELETE failed (${response.status})`);
-    }
-  } catch (error) {
-    console.warn(`Could not remove legacy internal record for ${matchId}.`, error);
-  }
-
+  const encoded = encodeURIComponent(matchId);
+  await setFirebaseSdk(`${INTERNAL_MATCH_ROOT}/${encoded}`, null);
+  // Remove a stale public copy left by older builds, if one still exists.
+  await setFirebaseSdk(`${MATCHES_ROOT}/${encoded}`, null);
   return true;
 }
 
 export async function writeFirebaseInternalPlayerStats(stats) {
-  const { database, ref, set } = await loadFirebase();
-  await set(ref(database, "internalPlayerStats"), stats);
+  return setFirebaseSdk("internalPlayerStats", stats);
 }

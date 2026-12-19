@@ -1,4 +1,5 @@
 import { createRoot } from "react-dom/client";
 import "./styles.css";
-import ProgrammePage from "./programme.jsx";
-createRoot(document.getElementById("root")).render(<ProgrammePage />);
+import GLC27Page from "./glc27.jsx";
+
+createRoot(document.getElementById("root")).render(<GLC27Page />);

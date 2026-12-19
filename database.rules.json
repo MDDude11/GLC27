@@ -2,15 +2,25 @@
   "rules": {
     "matches": {
       ".read": true,
-      ".write": true
+      "$matchId": {
+        ".write": "auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true"
+      }
     },
     "internalMatches": {
-      ".read": true,
-      ".write": true
+      ".read": "auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true",
+      "$matchId": {
+        ".write": "auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true"
+      }
     },
     "internalPlayerStats": {
+      ".read": "auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true",
+      ".write": "auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true"
+    },
+    "notifications": {
       ".read": true,
-      ".write": true
+      "$notificationId": {
+        ".write": "auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true"
+      }
     }
   }
 }

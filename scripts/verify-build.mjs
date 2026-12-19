@@ -7,6 +7,8 @@ const distPath = fileURLToPath(dist);
 const requiredPages = [
   "index.html",
   "programme.html",
+  "glc27.html",
+  "questionnaire.html",
   "matches.html",
   "match.html",
   "scorer.html",
@@ -29,7 +31,7 @@ const assets = await readdir(join(distPath, "assets"));
 const jsAssets = assets.filter((file) => /\.js$/.test(file));
 if (!jsAssets.length) throw new Error("Build verification failed: no JavaScript assets were emitted.");
 
-for (const page of ["index.html", "programme.html", "matches.html", "match.html", "scorer.html", "settings.html", "about.html", "404.html"]) {
+for (const page of ["index.html", "programme.html", "glc27.html", "questionnaire.html", "matches.html", "match.html", "scorer.html", "settings.html", "about.html", "404.html"]) {
   const html = await readFile(new URL(page, dist), "utf8");
   if (!html.includes("type=\"module\"") && !html.includes("type='module'")) {
     throw new Error(`Build verification failed: ${page} has no module script.`);

@@ -1,7 +1,7 @@
 {
-  "name": "Gala Luxuria Cup 2027 \u2014 The DRAFTS",
+  "name": "Gala Luxuria Cup 2027 \u2014 GLC27",
   "short_name": "GLC27",
-  "description": "The DRAFTS live match desk for Gala Luxuria Cup 2027.",
+  "description": "The official Gala Luxuria Cup 2027 tournament experience.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -22,5 +22,5 @@
       "purpose": "any maskable"
     }
   ],
-  "version": "23.7.0"
+  "version": "23.8.6"
 }

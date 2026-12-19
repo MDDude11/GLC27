@@ -1,13 +1,14 @@
 import { createRoot } from "react-dom/client";
 import "./styles.css";
 import HomePage from "./home.jsx";
-import ProgrammePage from "./programme.jsx";
-import MatchesPage from "./matches.jsx";
 import ViewerPage from "./viewer.jsx";
 import ScorerPage from "./scorer.jsx";
 import SettingsPage from "./settings.jsx";
 import AboutPage from "./about.jsx";
 import AppPage from "./app.jsx";
+import GLC27Page from "./glc27.jsx";
+import QuestionnairePage from "./questionnaire.jsx";
+import { isInternalMatchId, isAdminSessionActive } from "./admin.js";
 
 const root = createRoot(document.getElementById("root"));
 const path = window.location.pathname.replace(/\/+$/, "") || "/";
@@ -25,16 +26,18 @@ switch (relativePath) {
     element = <HomePage />;
     break;
   case "/programme":
-    element = <ProgrammePage />;
-    break;
   case "/matches":
-    element = <MatchesPage />;
+  case "/glc27":
+    element = <GLC27Page />;
+    break;
+  case "/questionnaire":
+    element = <QuestionnairePage />;
     break;
   case "/match":
-    element = <ViewerPage matchId={matchId} />;
+    element = isInternalMatchId(matchId) && !isAdminSessionActive() ? <GLC27Page /> : <ViewerPage matchId={matchId} />;
     break;
   case "/scorer":
-    element = <ScorerPage matchId={matchId} superOverIndex={Number(params.get("super")) || 0} />;
+    element = isInternalMatchId(matchId) && !isAdminSessionActive() ? <GLC27Page /> : <ScorerPage matchId={matchId} superOverIndex={Number(params.get("super")) || 0} />;
     break;
   case "/settings":
     element = <SettingsPage />;

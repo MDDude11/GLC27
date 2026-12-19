@@ -1,4 +1,35 @@
-# ITB v23.5.0 — PWA chrome, notifications and scorer UI polish
+# GLC27 v23.8.6 — Security, connectivity and visual refinement
+
+## Current release
+
+- The player registration form includes personal details, conditional GLT10CUP 2026 team selection, a May 1–July 20, 2027 availability calendar, committee interest and the tournament commitment policy.
+- Applicants can download their registration PDF after submission. The PDF is emailed only to `manaansh2@gmail.com`; no applicant email copy is sent.
+- Organiser and scorer tools use verified Firebase Authentication. No admin/scorer password is embedded in the site.
+- Realtime Database writes and internal-match records are restricted to the verified organiser account.
+- The offline notice waits two seconds before appearing, avoiding transient startup/reconnection flashes.
+
+## Local testing
+
+1. Install dependencies with `npm ci`.
+2. Start the local Firebase services with `firebase emulators:start --only auth,database,functions`.
+3. In another terminal, run `npm run dev`.
+4. Open `http://localhost:5173/questionnaire.html`.
+5. Use dummy player details. The local Functions emulator bypasses App Check; it does not send mail unless you explicitly configure a local SMTP test account.
+
+The local Authentication and Database emulators are separate from production. Do not use real player data while testing.
+
+---
+
+# GLC27 v23.8.1 — Admin workspace, questionnaire foundation and polish
+
+## v23.8.1
+
+- Retired the public DRAFTS programme and match-archive entry points. Legacy `/programme` and `/matches` routes now resolve to the locked GLC27 hub.
+- Added a restricted GLC27 organiser workspace with a weighted player-evaluation calculator and browser-local evaluation records.
+- Preserved the established 100-point evaluation rubric: batting 20, bowling 20, adaptability 20, fielding 10, captaincy 10, discipline 10 and reliability 10.
+- Added the player registration page with conditional tournament details, custom availability calendar, committee interest, PDF export and organiser-only email delivery.
+- Updated page navigation, wording, release identity, PWA cache and theme manifests for the GLC27-only direction.
+- Polished the new restricted workspace, questionnaire shell, admin forms, responsive spacing and keyboard focus states.
 
 ## v23.5.0
 
@@ -61,7 +92,7 @@
 - Popup headers now condense while scrolling in normal and compact modes.
 - Added a real short click tune controlled by Settings; sound is off by default and earlier settings are migrated off once for v22.
 - Added the supplied Gala Luxuria Cup 2027 emblem as the favicon across site entry points.
-- Protected **RESET DEMO** in matches.html with the scorer password.
+- Protected **RESET DEMO** in matches.html behind the organiser access flow.
 - Added v22 release notes to the site About page and refreshed the PWA shell version.
 
 ## v21.0.0 — Scorer replacement flow + in-place dot growth
@@ -119,31 +150,47 @@ The v18 release family includes the complete incremental patch history for v17.5
 - Added installable PWA support, persistent offline Firebase write queue, ordered revisions, race protection, and improved modal/release-note behaviour.
 
 
+## v23.8.6 setup notes — administrator and registration delivery
+
+The source package contains the security rules and registration-email function, but source changes do not alter the live Firebase project until they are deployed.
+
+1. In Firebase Console → Authentication → Sign-in method, enable **Email/Password**. Create the administrator account `manaansh2@gmail.com`, verify that email address, and use a strong unique password. No password is stored in this repository.
+2. In Firebase App Check, register the web app with **reCAPTCHA v3** and add the public website domains (including `mddude11.github.io`). Add the resulting site key to the GitHub repository under Settings → Secrets and variables → Actions → Variables as `VITE_FIREBASE_APPCHECK_SITE_KEY`. The optional `VITE_REGISTRATION_EMAIL_ENDPOINT` variable can be left unset because the production function URL is already the default.
+3. Configure the mail sender as Firebase Functions secrets using `firebase functions:secrets:set GLC27_SMTP_HOST`, `GLC27_SMTP_PORT`, `GLC27_SMTP_USER`, and `GLC27_SMTP_PASSWORD`. For a Gmail sender, use `smtp.gmail.com`, port `465`, the sender address, and a Google App Password (not the normal Google account password). Never put these credentials in frontend variables or this repository.
+4. Deploy the function with `firebase deploy --only functions`. Grant the function's default compute service account the Firebase App Check Token Verifier role so the server can consume one-time App Check tokens.
+5. Build and publish the updated frontend only after the App Check site key is available to the build. Then sign in once as the verified administrator so older `custom-*` and `ITB11-*` records can be migrated from the public match collection to the private collection.
+6. Deploy the included database rules with `firebase deploy --only database`. The public `/matches` collection remains readable for viewers, but writes require the verified administrator account. `/internalMatches` and `/internalPlayerStats` are administrator-only. Check Firebase Console → Realtime Database → Rules after deployment to confirm the new rules are active.
+
+Registration submissions are emailed only to `manaansh2@gmail.com` with the PDF attached. The applicant's supplied email is only included as the reply-to address. The applicant can download their PDF after submitting. Public email delivery remains unavailable until the function secrets and App Check site key are configured.
+
 ## Firebase Hosting
 Install the CLI with `npm install -g firebase-tools`, then authenticate with `firebase login`. From the repository root:
 
 `npm run build`
 `firebase deploy --only hosting`
 
-To deploy the Realtime Database rules as well:
+Do **not** deploy Hosting and Database rules together on the first security rollout. First deploy Hosting with `firebase deploy --only hosting`, sign in once as the verified administrator, and confirm that legacy `custom-*` and `ITB11-*` records have been moved out of the public `/matches` collection. Only then deploy the restrictive rules with `firebase deploy --only database`.
 
-`firebase deploy --only hosting,database`
+Realtime Database writes are restricted to the verified Firebase Authentication account `manaansh2@gmail.com`. The `internalMatches` and `internalPlayerStats` paths are readable and writable only by that verified administrator. Public match fixtures remain publicly readable for the viewer. Do not re-open public write access. If migration fails, do not deploy the new rules until the legacy internal records have been secured and verified.
 
-The current `database.rules.json` is intentionally open for this internal test build. Tighten the rules before any public production deployment.
+Before first production use, enable Email/Password in Firebase Authentication and create the `manaansh2@gmail.com` account. Verify its email address and use a strong password that is never stored in this repository. The site contains no administrator password.
+
+Registration emails are sent only to `manaansh2@gmail.com`. The applicant can download their PDF; their email address is used only as the reply-to address. Configure the four `GLC27_SMTP_*` Functions secrets, register the web app with Firebase App Check / reCAPTCHA v3, then configure the public site key as `VITE_FIREBASE_APPCHECK_SITE_KEY` (and as the GitHub Actions repository variable with the same name if building with Pages). The email function rejects requests without a valid, single-use App Check token. For App Check token consumption, grant the function's default compute service account the Firebase App Check Token Verifier role.
+
+For local development, start the Auth, Database and Functions emulators together with `firebase emulators:start --only auth,database,functions`. The emulator UI is available at `http://127.0.0.1:4000`; create a local test account with the administrator email and mark it verified in the emulator. Local emulator accounts and records are separate from production.
 
 
 ## v14 internal admin
 
-Settings contains a restricted Admin Mode at the bottom. The development fallback password is `DRAFTSADMIN11`; set `VITE_ADMIN_PASSWORD` before publishing to use your own password. The GitHub Pages workflow reads the GitHub Actions secret `VITE_ADMIN_PASSWORD`. This is a client-side gate, not secure authentication, because a static-site password is present in the browser bundle after build.
 
-Custom matches use the same Firebase Realtime Database `/matches/<matchId>` records and realtime listener path as the official demo matches. New matches use `custom-XXXXX-` IDs; legacy `ITB11-...` IDs remain supported for compatibility.
+New custom matches use the administrator-only Firebase Realtime Database `/internalMatches/<matchId>` path. Official fixtures remain in the public-read `/matches` collection. New matches use `custom-XXXXX-` IDs; legacy `ITB11-...` records are moved into the private path during the administrator's first authenticated load.
 
 GitHub Pages can serve the Vite build output from `dist`; Firebase Hosting uses `firebase.json` and the same static build.
 
 
 ## v14 changes
 
-- Internal test matches remain logically separated by their `ITB...` IDs while using the shared `matches` Firebase collection.
+- Internal test matches use a separate administrator-only `internalMatches` Firebase collection.
 - Internal match creation is Firebase-first and verified before local caching, with REST fallback.
 - Internal match subscriptions use direct RTDB realtime updates with REST fallback.
 - Internal matches can be deleted from the admin panel.
@@ -159,7 +206,7 @@ GitHub Pages can serve the Vite build output from `dist`; Firebase Hosting uses 
 - Creating a match no longer provides a direct Viewer/Scorer launch from Admin Mode; return through Home → Matches.
 - The Start Match action is Firebase-first and verified: the match must be saved with its toss, first innings and live state before the scorer switches to the live desk.
 - Custom match object updates merge with the existing full match record so team, player, label and metadata cannot be accidentally wiped by a status/innings update.
-- Custom matches now use the same `matches/{id}` live Firebase record path as demo matches.
+- Custom matches use the private `internalMatches/{id}` live record path; official fixtures use `matches/{id}`.
 - New custom IDs use `custom-XXXXX-` followed by a randomized seven-character sequence containing exactly 3 letters and 4 numbers.
 - Internal legacy `ITB11-...` IDs remain supported.
 - Custom scorer setup now records toss winner, toss decision, batting/bowling sides, opening batters and opening bowler before the first delivery. Drafts do not show the GLC27 pace/spin control yet.

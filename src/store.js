@@ -1,6 +1,7 @@
 import {
   emptyMatch,
   freshStore,
+  MATCHES,
   STORAGE_KEY,
   LEGACY_STORAGE_KEYS
 } from "./data.js";
@@ -36,9 +37,10 @@ const matchWriteChains = new Map();
 
 function writeFirebaseMatchInOrder(matchId, match) {
   const previous = matchWriteChains.get(matchId) || Promise.resolve();
+  const writer = isInternalMatchId(matchId) ? writeFirebaseInternalMatch : writeFirebaseMatch;
   const current = previous
     .catch(() => {})
-    .then(() => writeFirebaseMatch(matchId, match));
+    .then(() => writer(matchId, match));
   matchWriteChains.set(matchId, current.finally(() => {
     if (matchWriteChains.get(matchId) === current) matchWriteChains.delete(matchId);
   }));
@@ -501,9 +503,6 @@ function normalizeInternalRemoteMatch(
 
 export async function resolveMatchFixture(id) {
   if (!isInternalMatchId(id)) {
-    const { MATCHES } =
-      await import("./data.js");
-
     return MATCHES[id] || null;
   }
 
@@ -935,8 +934,7 @@ export function useLiveMatchState(
 
     try {
       if (internal) {
-        // Existing v14.x ITB matches are migrated from the legacy location once;
-        // all live reads after that use the normal matches/{id} path.
+        // Internal matches live in the authenticated-only internalMatches/{id} path.
         existing = await getFirebaseInternalMatch(id);
       } else {
         existing = await seedFirebaseMatch(id, getMatch(id));
@@ -965,8 +963,7 @@ export function useLiveMatchState(
       setState(clone(normalized));
     }
 
-    // IMPORTANT: every match ID, including ITB IDs, subscribes to the exact
-    // same Firebase matches/{id} listener used by the demo matches.
+    // Public matches and private internal matches use separate Firebase paths.
     const unsubscribe = await subscribeFirebaseMatch(
       id,
       (remoteMatch) => {

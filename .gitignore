@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.firebase/
+.env
+.env.*
+!.env.example
+functions/node_modules/
+functions/.secret.local
+functions/.env*
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+*.tsbuildinfo

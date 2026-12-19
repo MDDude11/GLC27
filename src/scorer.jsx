@@ -5,7 +5,6 @@ import {
   MAX_WICKETS,
   SUPER_OVER_MAX_OVERS,
   SUPER_OVER_MAX_WICKETS,
-  SCORER_PASSWORD,
   SCORER_SESSION_KEY,
   TEAMS,
   emptyLive,
@@ -15,6 +14,8 @@ import {
   sitePath
 } from "./data.js";
 import { clone, computeInnings, describeResult, repairLiveForTeams } from "./engine.js";
+import { signInAdmin, observeAdminAuth } from "./firebase.js";
+import { startAdminSession, endAdminSession } from "./admin.js";
 import { getMatch, patchMatch, commitMatchUpdate, useLiveMatchState, resolveMatchFixture } from "./store.js";
 import {
   SiteFrame,
@@ -118,12 +119,44 @@ export default function ScorerPage({ matchId, superOverIndex = 0 }) {
   const [fixture, setFixture] = useState(() => MATCHES[matchId] || null);
   const [loading, setLoading] = useState(!MATCHES[matchId]);
   const sessionKey = `${SCORER_SESSION_KEY}_${matchId}`;
-  const [unlocked, setUnlocked] = useState(() => typeof sessionStorage !== "undefined" && sessionStorage.getItem(sessionKey) === "1");
+  const [unlocked, setUnlocked] = useState(false);
   const [password, setPassword] = useState("");
+  const [authReady, setAuthReady] = useState(false);
 
   useEffect(() => {
     let active = true;
+    let unsubscribe = () => {};
+    void observeAdminAuth((user) => {
+      if (!active) return;
+      const authorised = Boolean(user);
+      setUnlocked(authorised);
+      setAuthReady(true);
+      try {
+        if (authorised) {
+          sessionStorage.setItem(sessionKey, "1");
+          startAdminSession();
+        } else {
+          sessionStorage.removeItem(sessionKey);
+          endAdminSession();
+        }
+      } catch {}
+    }).then((fn) => {
+      if (!active) fn?.();
+      else if (typeof fn === "function") unsubscribe = fn;
+    }).catch((error) => {
+      if (active) { setAuthReady(true); setUnlocked(false); }
+      console.error("Scorer authentication could not be initialised.", error);
+    });
+    return () => { active = false; unsubscribe?.(); };
+  }, [sessionKey]);
+
+  useEffect(() => {
+    let active = true;
+    if (!authReady) return undefined;
     if (MATCHES[matchId]) return undefined;
+    if (String(matchId).startsWith("custom-") || String(matchId).startsWith("ITB11-")) {
+      if (!unlocked) { setLoading(false); return undefined; }
+    }
     void resolveMatchFixture(matchId).then((resolved) => {
       if (active) {
         setFixture(resolved);
@@ -133,9 +166,13 @@ export default function ScorerPage({ matchId, superOverIndex = 0 }) {
       if (active) setLoading(false);
     });
     return () => { active = false; };
-  }, [matchId]);
+  }, [matchId, authReady, unlocked]);
 
-  if (loading) return <SiteFrame active="matches"><main className="section-wrap page-section"><section className="future-note comic-panel paper-panel"><span className="panel-kicker">INTERNAL MATCH</span><ComicTitle as="h2">Loading match…</ComicTitle><p>Fetching the match record from Firebase.</p></section></main></SiteFrame>;
+  if (!authReady) return <SiteFrame active="matches"><main className="section-wrap page-section"><section className="future-note comic-panel paper-panel"><ComicTitle as="h2">Checking access…</ComicTitle></section></main></SiteFrame>;
+  if (loading) return <SiteFrame active="matches"><main className="section-wrap page-section"><section className="future-note comic-panel paper-panel"><span className="panel-kicker">MATCH CENTRE</span><ComicTitle as="h2">Loading match…</ComicTitle><p>Loading match details.</p></section></main></SiteFrame>;
+  if (!fixture && !unlocked && (String(matchId).startsWith("custom-") || String(matchId).startsWith("ITB11-"))) {
+    return <PasswordGate password={password} setPassword={setPassword} onUnlock={() => setUnlocked(true)} fixture={{ id: matchId, label: "Internal match" }} sessionKey={sessionKey} />;
+  }
   if (!fixture) return <NotFoundScorer />;
   if (!unlocked) return <PasswordGate password={password} setPassword={setPassword} onUnlock={() => setUnlocked(true)} fixture={fixture} sessionKey={sessionKey} />;
   return <ScorerDesk key={`${matchId}-${superOverIndex}`} matchId={matchId} fixture={fixture} superOverIndex={Number(superOverIndex) || 0} />;
@@ -143,16 +180,24 @@ export default function ScorerPage({ matchId, superOverIndex = 0 }) {
 
 function PasswordGate({ password, setPassword, onUnlock, fixture, sessionKey }) {
   const [error, setError] = useState("");
-  const submit = (event) => {
+  const [busy, setBusy] = useState(false);
+  const submit = async (event) => {
     event.preventDefault();
-    if (password === SCORER_PASSWORD) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await signInAdmin(password);
       sessionStorage.setItem(sessionKey, "1");
+      startAdminSession();
       onUnlock();
-    } else {
-      setError("Incorrect scorer password.");
+    } catch (authError) {
+      setError(authError.message || "Scorer sign-in failed. Check the password and try again.");
+    } finally {
+      setBusy(false);
     }
   };
-  return <SiteFrame active="matches"><main className="section-wrap page-section password-page"><section className="password-card comic-panel paper-panel"><span className="panel-kicker">OFFICIALS ONLY / {fixture.label}</span><ComicTitle>Scorer <i>access</i></ComicTitle><p>This page controls the live match.</p><form onSubmit={submit}><label>Scorer password<input autoFocus type="password" value={password} onChange={(e) => { setPassword(e.target.value); setError(""); }} placeholder="Enter password" /></label>{error && <div className="form-error">{error}</div>}<button className="comic-button primary wide-button" type="submit">Unlock scorer <span>→</span></button></form><a className="back-link" href={matchPath(fixture.id)}>← Return to public viewer</a></section></main></SiteFrame>;
+  return <SiteFrame active="matches"><main className="section-wrap page-section password-page"><section className="password-card comic-panel paper-panel"><span className="panel-kicker">OFFICIALS ONLY / {fixture.label}</span><ComicTitle>Scorer <i>access</i></ComicTitle><p>This page controls the live match.</p><form onSubmit={submit}><label>Scorer password<input autoFocus type="password" value={password} onChange={(e) => { setPassword(e.target.value); setError(""); }} placeholder="Enter password" /></label>{error && <div className="form-error">{error}</div>}<button className="comic-button primary wide-button" type="submit" disabled={busy}>{busy ? "Signing in…" : "Continue"} <span>→</span></button></form><a className="back-link" href={matchPath(fixture.id)}>← Return to public viewer</a></section></main></SiteFrame>;
 }
 
 function ScorerDesk({ matchId, fixture, superOverIndex }) {
@@ -394,7 +439,7 @@ function ScorerDesk({ matchId, fixture, superOverIndex }) {
       pushResult(result, "Match started — first innings is live");
     } catch (error) {
       console.error(error);
-      setToast("Could not start match. Firebase did not confirm the live state.");
+      setToast("Could not start the match. Please try again.");
     }
   };
 
@@ -848,7 +893,7 @@ function ScorerDesk({ matchId, fixture, superOverIndex }) {
   const setupModel = { teams, fixture, isSuper, currentStage, state, superOverIndex, startMainFirstInnings, startSecondInnings, startSuperFirstInnings, startSuperSecondInnings };
 
   return <SiteFrame active="matches"><main className="section-wrap page-section scorer-page match-experience-page">
-    <div className="scorer-topline"><a className="back-button" href={matchPath(matchId)}>← Viewer</a><div className="scorer-title"><span>{fixture.label} / {isSuper ? `SUPER OVER ${superOverIndex}` : "OFFICIALS"}</span><ComicTitle>The <i>DRAFTS</i> / Scorer</ComicTitle></div><div className="scorer-actions"><button className="small-control blue-control undo-button" onClick={undo} disabled={!history.length}>Undo {history.length}</button>{redoSnapshot && <button className="small-control accent-control redo-button" onClick={redo} aria-label={`Redo action, ${redoSeconds} seconds remaining`}>Redo {redoSeconds}s</button>}<button className="small-control red-control undo-button reset-action" onClick={reset}>Reset</button></div></div>
+    <div className="scorer-topline"><a className="back-button" href={matchPath(matchId)}>← Viewer</a><div className="scorer-title"><span>{fixture.label} / {isSuper ? `SUPER OVER ${superOverIndex}` : "OFFICIALS"}</span><ComicTitle>GLC27 / Scorer</ComicTitle></div><div className="scorer-actions"><button className="small-control blue-control undo-button" onClick={undo} disabled={!history.length}>Undo {history.length}</button>{redoSnapshot && <button className="small-control accent-control redo-button" onClick={redo} aria-label={`Redo action, ${redoSeconds} seconds remaining`}>Redo {redoSeconds}s</button>}<button className="small-control red-control undo-button reset-action" onClick={reset}>Reset</button></div></div>
 
     <div className="scoreboard-hero comic-panel dark-panel"><div className="scoreboard-team"><span className="compact-bat-icon" aria-hidden="true">▱</span><TeamBadge code={currentInn?.battingTeam || (isSuper ? currentStage.battingFirst : fixture.t1)} large teams={teams} /><small>Batting</small></div><div className="score-main"><span className="score-state state-live">LIVE</span><strong>{score.runs}<em>/<WicketCount wickets={score.wickets} deliveries={currentInn?.deliveries || []} retiredHurt={retiredHurt} /></em></strong><span>{score.overs}.{score.balls} / {maxOvers} over{maxOvers === 1 ? "" : "s"} {target ? `· target ${target}` : ""}</span></div><div className="scoreboard-team"><TeamBadge code={currentInn?.bowlingTeam || (isSuper ? currentStage.bowlingFirst : fixture.t2)} large teams={teams} /><small>Bowling</small></div></div>
 
@@ -982,5 +1027,5 @@ function ResultPanel({ fixture, teams, matchId, state, isSuper, superOverIndex, 
 }
 
 function NotFoundScorer() {
-  return <SiteFrame active="matches"><main className="section-wrap page-section"><section className="future-note comic-panel paper-panel"><span className="panel-kicker">404 / SCORER NOT FOUND</span><ComicTitle as="h2">That fixture does not exist.</ComicTitle><p>Use the match archive to open a valid scorer page.</p><a className="comic-button primary" href={sitePath("/matches")}>Back to matches ↗</a></section></main></SiteFrame>;
+  return <SiteFrame active="matches"><main className="section-wrap page-section"><section className="future-note comic-panel paper-panel"><span className="panel-kicker">404 / SCORER NOT FOUND</span><ComicTitle as="h2">That fixture does not exist.</ComicTitle><p>This fixture is unavailable. Return to GLC27 to access organiser match controls.</p><a className="comic-button primary" href={sitePath("/glc27")}>Back to GLC27 ↗</a></section></main></SiteFrame>;
 }

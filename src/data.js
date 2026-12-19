@@ -10,8 +10,7 @@ export const LEGACY_STORAGE_KEYS = [
   "glt_drafts_2026_multipage_v3",
   "glt_drafts_2026_multipage_v2"
 ];
-export const SCORER_SESSION_KEY = "glt_drafts_scorer_unlocked_v7";
-export const SCORER_PASSWORD = import.meta.env?.VITE_SCORER_PASSWORD || "DRAFTS27";
+export const SCORER_SESSION_KEY = "glt_drafts_scorer_unlocked_v8";
 
 export const THEME_KEY = "glt_drafts_theme";
 

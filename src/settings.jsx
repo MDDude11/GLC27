@@ -13,6 +13,7 @@ function Toggle({ label, checked, onChange }) {
 export default function SettingsPage() {
   const [dark, setDark] = useState(() => localStorage.getItem(THEME_KEY) !== "light");
   const [settings, setSettings] = useState(() => loadSettings());
+  const [adminAccessOpen, setAdminAccessOpen] = useState(false);
   const label = useMemo(() => dark ? "Switch to light mode" : "Switch to dark mode", [dark]);
 
   const toggle = () => {
@@ -121,8 +122,10 @@ export default function SettingsPage() {
         </article>
       </section>
       <section className="settings-admin-section">
-        <div className="settings-admin-divider"><span>RESTRICTED AREA</span><i /></div>
-        <AdminPanel />
+        <details className="settings-admin-access" open={adminAccessOpen} onToggle={(event) => setAdminAccessOpen(event.currentTarget.open)}>
+          <summary>Administrator access</summary>
+          {adminAccessOpen ? <AdminPanel /> : null}
+        </details>
       </section>
     </main>
   </SiteFrame>;

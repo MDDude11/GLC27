@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { ComicTitle, SiteFrame } from "./components.jsx";
 import { isAndroid, isIOS, isStandalonePWA, loadSettings, saveSettings, applySettingsToDocument, sitePath } from "./data.js";
 
@@ -48,11 +48,10 @@ export default function AppPage() {
     if (!granted) update("pinLiveScores", false);
   };
 
-  const statusText = useMemo(() => standalone ? (android ? "Installed Android app" : ios ? "Installed iOS app" : "Installed app") : "Browser mode", [standalone, android, ios]);
 
   return <SiteFrame active="app">
     <main className="section-wrap page-section utility-page app-page">
-      <div className="page-heading"><div><p className="eyebrow">GLC27 / APP</p><ComicTitle>App <i>control.</i></ComicTitle><p className="app-version-line">APP VERSION <b>v1.1.0</b> · {statusText}</p></div></div>
+      <div className="page-heading"><div><p className="eyebrow">GLC27 / APP</p><ComicTitle>App <i>control.</i></ComicTitle><p className="app-version-line">Choose how GLC27 works on your device.</p></div></div>
       {!standalone && <section className="app-install-note comic-panel paper-panel"><span className="panel-kicker">INSTALL THE APP</span><ComicTitle as="h2">More controls in the installed app.</ComicTitle><p>Install GLC27 to unlock device-level features such as fullscreen, notifications and Android live-score pinning.</p><a className="comic-button primary" href={sitePath("/")}>Return home ↗</a></section>}
       <section className="app-settings-grid">
         <article className="comic-panel paper-panel settings-card"><span className="panel-kicker">PWA CHROME</span><ComicTitle as="h2">Status + scrollbar</ComicTitle><p>Use the GLC theme for supported browser chrome and custom scrollbars.</p><Toggle label="Disable themed status bar & scrollbar" checked={settings.disableThemedChrome} onChange={(v) => update("disableThemedChrome", v)} disabled={ios} subtext={ios ? "Not supported on iOS." : "Turns both themed treatments off together."} /></article>

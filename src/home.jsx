@@ -50,7 +50,7 @@ export default function HomePage() {
           <h1 className="landing-title"><span>GALA</span><span>LUXURIA CUP</span><strong>2027</strong></h1>
           <p className={`landing-subtitle landing-carousel${line.hot ? " landing-carousel-hot" : ""}`} key={line.text}>{line.text}</p>
         </div>
-        <a className="comic-button enter-website landing-enter" href={sitePath("/programme")}>Enter website <span>↗</span></a>
+        <a className="comic-button enter-website landing-enter" href={sitePath("/glc27")}>Enter GLC27 <span>↗</span></a>
         {isAndroid() && !installed && <button type="button" className="comic-button landing-install" onClick={install}>Install app <span>↗</span></button>}
       </section>
     </main>
