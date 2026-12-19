@@ -1,17 +1,26 @@
-GLC27 v23.8.6 — LOCAL TESTING PACKAGE
+GLC27 v23.8.7 — PRIVATE REGISTRATION ARCHIVE
 
-This source package is intended for local testing. Do not copy it over a live repository, push it to GitHub, or deploy it until the administrator account, App Check, SMTP delivery and Realtime Database rules have been configured and tested.
+This package contains the updated GLC27 application source. It is ready for local checks, but the production Firebase project still needs the included Realtime Database rules deployed and App Check enforcement verified before accepting live registrations.
 
-Local frontend checks:
-  npm ci
-  npm run lint
-  npm run check-imports
-  npm run build
-  npm run preview
+Registration changes:
+- PDF limit: 1 MiB (1,048,576 bytes).
+- Open-ended responses: 500 characters; final additional notes: 1,000 characters.
+- Original PDF bytes are stored as Base64 in Firebase Realtime Database with SHA-256 and byte-size metadata.
+- Only the verified administrator account manaansh2@gmail.com can read and manage saved registrations.
+- Public visitors may create a new pending registration only.
+- The existing admin workspace includes the registration archive, status review, internal notes, PDF preview and verified PDF download.
 
-Open the questionnaire at:
-  http://localhost:4173/questionnaire.html
+Before production:
+1. Confirm Firebase Authentication Email/Password is enabled and manaansh2@gmail.com is verified.
+2. Confirm the Firebase App Check web app uses the reCAPTCHA Enterprise site key and add it as the GitHub Actions variable VITE_FIREBASE_APPCHECK_SITE_KEY.
+3. Deploy database.rules.json with `firebase deploy --only database`.
+4. Verify legitimate App Check traffic in Firebase Console and enforce App Check for Realtime Database.
+5. Run `npm run lint`, `npm run check-imports`, `npm run test:registration` and `npm run build`. Push the source and wait for the GitHub Pages workflow to complete.
 
-For the registration email to work locally, start the Firebase Auth, Realtime Database and Functions emulators and provide local SMTP values in functions/.secret.local. See README.md and functions/README.md for the setup instructions.
+Local development:
+- Run `npm ci`.
+- Run `firebase emulators:start --only auth,database`.
+- In another terminal run `npm run dev`.
+- Use dummy submissions only. Localhost connects to the Auth and Realtime Database emulators and skips production App Check.
 
-Production email delivery sends one PDF only to manaansh2@gmail.com. The applicant receives an on-screen confirmation and can download their PDF; the applicant email is used only as the reply-to address.
+No Firebase Blaze upgrade, Cloud Functions, SMTP secrets or Cloud Storage is required for this implementation.

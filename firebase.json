@@ -6,23 +6,10 @@
       "**/.*",
       "**/node_modules/**"
     ],
-    "cleanUrls": false,
-    "rewrites": [
-      {
-        "source": "/api/send-registration-email",
-        "function": {
-          "functionId": "sendRegistrationEmail",
-          "region": "asia-southeast1"
-        }
-      }
-    ]
+    "cleanUrls": false
   },
   "database": {
     "rules": "database.rules.json"
-  },
-  "functions": {
-    "source": "functions",
-    "runtime": "nodejs22"
   },
   "emulators": {
     "auth": {
@@ -30,9 +17,6 @@
     },
     "database": {
       "port": 9000
-    },
-    "functions": {
-      "port": 5001
     },
     "hosting": {
       "port": 5000

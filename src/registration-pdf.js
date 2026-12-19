@@ -103,6 +103,7 @@ export function buildRegistrationPdf(submission) {
   text("Player registration", { size: 24, bold: true, color: "0.09 0.08 0.07", gap: 31 });
   text("Gala Luxuria Cup 2027", { size: 11, bold: true, color: "0.76 0.18 0.15", gap: 16 });
   text(`Reference: ${submission?.id || "GLC27"}`, { size: 9, bold: true, color: "0.32 0.29 0.25", gap: 13 });
+  text(`Registration Number: ${submission?.registrationNumber || "Pending"}`, { size: 11, bold: true, color: "0.76 0.18 0.15", gap: 16 });
   text(`Submitted: ${submission?.submittedAt ? new Date(submission.submittedAt).toLocaleString("en-IN") : new Date().toLocaleString("en-IN")}`, { size: 9, color: "0.32 0.29 0.25", gap: 13 });
 
   section("01 / Personal information");
@@ -191,19 +192,29 @@ export function buildRegistrationPdf(submission) {
   return new TextEncoder().encode(pdf);
 }
 
-export function downloadRegistrationPdf(submission) {
-  const bytes = buildRegistrationPdf(submission);
+export const MAX_REGISTRATION_PDF_BYTES = 1024 * 1024;
+
+export function downloadPdfBytes(bytes, filename = "GLC27-Registration.pdf") {
   const blob = new Blob([bytes], { type: "application/pdf" });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
-  const player = ascii(submission?.answers?.name || "Player").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "player";
   anchor.href = url;
-  anchor.download = `GLC27-Registration-${player}.pdf`;
+  anchor.download = filename;
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+  window.setTimeout(() => URL.revokeObjectURL(url), 3000);
   return bytes;
+}
+
+export function registrationPdfFilename(name = "Player") {
+  const player = ascii(name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "player";
+  return `GLC27-Registration-${player}.pdf`;
+}
+
+export function downloadRegistrationPdf(submission) {
+  const bytes = buildRegistrationPdf(submission);
+  return downloadPdfBytes(bytes, registrationPdfFilename(submission?.answers?.name));
 }
 
 export function pdfBytesToBase64(bytes) {
@@ -213,4 +224,44 @@ export function pdfBytesToBase64(bytes) {
     binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
   }
   return btoa(binary);
+}
+
+
+export function base64ToPdfBytes(base64) {
+  const value = String(base64 || "").trim();
+  if (!value || value.length > Math.ceil(MAX_REGISTRATION_PDF_BYTES / 3) * 4) {
+    throw new Error("The stored PDF data is empty or exceeds the 1 MB limit.");
+  }
+  if (value.length % 4 !== 0 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) {
+    throw new Error("The stored PDF data is not valid Base64.");
+  }
+  let binary;
+  try {
+    binary = atob(value);
+  } catch {
+    throw new Error("The stored PDF data is not valid Base64.");
+  }
+  const bytes = new Uint8Array(binary.length);
+  for (let offset = 0; offset < binary.length; offset += 1) bytes[offset] = binary.charCodeAt(offset);
+  return bytes;
+}
+
+export async function sha256Hex(bytes) {
+  if (!globalThis.crypto?.subtle) throw new Error("Secure PDF verification is unavailable in this browser.");
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+export async function getVerifiedRegistrationPdf(record) {
+  if (record?.pdfEncoding !== "base64" || record?.pdfContentType !== "application/pdf" || !record?.pdfBase64 || !record?.pdfSha256) {
+    throw new Error("This registration does not contain a complete PDF archive.");
+  }
+  const bytes = base64ToPdfBytes(record.pdfBase64);
+  if (bytes.byteLength > MAX_REGISTRATION_PDF_BYTES) throw new Error("The stored PDF exceeds the permitted 1 MB size.");
+  if (Number(record.pdfSizeBytes) !== bytes.byteLength) throw new Error("PDF size verification failed. The stored file may be damaged.");
+  const signature = new TextDecoder("ascii").decode(bytes.subarray(0, 5));
+  if (signature !== "%PDF-") throw new Error("The stored file is not a valid PDF.");
+  const actualHash = await sha256Hex(bytes);
+  if (actualHash !== String(record.pdfSha256).toLowerCase()) throw new Error("PDF integrity verification failed. The stored file may have been altered.");
+  return new Blob([bytes], { type: "application/pdf" });
 }

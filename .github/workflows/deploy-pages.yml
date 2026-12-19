@@ -34,7 +34,6 @@ jobs:
       - name: Build
         env:
           VITE_FIREBASE_APPCHECK_SITE_KEY: ${{ vars.VITE_FIREBASE_APPCHECK_SITE_KEY }}
-          VITE_REGISTRATION_EMAIL_ENDPOINT: ${{ vars.VITE_REGISTRATION_EMAIL_ENDPOINT }}
         run: npm run build
       - name: Verify build output
         run: npm run verify-build

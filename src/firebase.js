@@ -1,5 +1,5 @@
 const firebaseConfig = {
-  apiKey: "AIzaSyAEv5vvanNf2aFbsz8qdcXv0AKZf5DrV0",
+  apiKey: "AIzaSyAEv5vvanNf2aFbsz8qdcXv0AKZf5Dr1V0",
   authDomain: "glc2k27.firebaseapp.com",
   projectId: "glc2k27",
   storageBucket: "glc2k27.firebasestorage.app",
@@ -13,6 +13,11 @@ const INTERNAL_MATCH_ROOT = "internalMatches";
 const LEGACY_INTERNAL_PREFIX = "ITB11-";
 const INTERNAL_MATCH_PREFIX = "custom-";
 const ADMIN_EMAIL_ADDRESS = "manaansh2@gmail.com";
+// Real Firebase is the default. Emulators require explicit opt-in.
+const USE_FIREBASE_EMULATORS =
+  String(import.meta.env?.VITE_USE_FIREBASE_EMULATORS || "false")
+    .trim()
+    .toLowerCase() === "true";
 const isInternalMatchRecord = (id = "") => {
   const value = String(id);
   return value.startsWith(INTERNAL_MATCH_PREFIX) || value.startsWith(LEGACY_INTERNAL_PREFIX);
@@ -20,7 +25,7 @@ const isInternalMatchRecord = (id = "") => {
 
 let firebasePromise;
 let firebaseAuthPromise;
-let registrationAppCheckPromise;
+
 
 function firebaseRestUrl(path = "") {
   const base = firebaseConfig.databaseURL.replace(/\/$/, "");
@@ -45,8 +50,19 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = FIREBASE_READ_TIM
   }
 }
 
+async function getFirebaseAppCheckHeaders() {
+  const localHost = ["localhost", "127.0.0.1"].includes(window.location.hostname);
+  if (localHost) return {};
+  const firebase = await loadFirebase();
+  if (!firebase.appCheck || !firebase.getAppCheckToken) return {};
+  const token = await firebase.getAppCheckToken(firebase.appCheck);
+  if (!token?.token) throw new Error("Firebase App Check could not validate this request.");
+  return { "X-Firebase-AppCheck": token.token };
+}
+
 async function getFirebaseRest(path = "") {
-  const response = await fetchWithTimeout(firebaseRestUrl(path));
+  const headers = await getFirebaseAppCheckHeaders();
+  const response = await fetchWithTimeout(firebaseRestUrl(path), { headers });
   if (!response.ok) {
     throw new Error(`Firebase REST GET failed (${response.status})`);
   }
@@ -87,7 +103,33 @@ function isAdminUser(user) {
 export async function signInAdmin(password) {
   if (!String(password || "")) throw new Error("Enter the administrator password.");
   const { auth, signInWithEmailAndPassword, signOut, sendEmailVerification } = await loadFirebaseAuth();
-  const credential = await signInWithEmailAndPassword(auth, ADMIN_EMAIL_ADDRESS, String(password));
+  let credential;
+
+try {
+  credential = await signInWithEmailAndPassword(
+    auth,
+    ADMIN_EMAIL_ADDRESS,
+    String(password)
+  );
+} catch (error) {
+  console.error("GLC27 administrator authentication failed:", error);
+
+  if (error?.code === "auth/network-request-failed") {
+    throw new Error(
+      "Cannot connect to Firebase Authentication. Check your internet connection, browser restrictions and Firebase configuration."
+    );
+  }
+
+  if (error?.code === "auth/invalid-credential") {
+    throw new Error("Incorrect administrator email or password.");
+  }
+
+  if (error?.code === "auth/too-many-requests") {
+    throw new Error("Too many login attempts. Please wait before trying again.");
+  }
+
+  throw error;
+}
   await credential.user.reload();
   const user = auth.currentUser || credential.user;
   if (!isAdminUser(user)) {
@@ -169,28 +211,44 @@ function pollFirebaseMatches(onMatches, interval = FIREBASE_POLL_MS) {
 async function loadFirebase() {
   if (!firebasePromise) {
     let timeoutId = 0;
+    const localHost = ["localhost", "127.0.0.1"].includes(window.location.hostname);
+    const siteKey = String(import.meta.env?.VITE_FIREBASE_APPCHECK_SITE_KEY || "").trim();
     const sdkImports = Promise.all([
       import("https://www.gstatic.com/firebasejs/12.18.0/firebase-app.js"),
-      import("https://www.gstatic.com/firebasejs/12.18.0/firebase-database.js")
+      import("https://www.gstatic.com/firebasejs/12.18.0/firebase-database.js"),
+      !localHost && siteKey
+        ? import("https://www.gstatic.com/firebasejs/12.18.0/firebase-app-check.js")
+        : Promise.resolve(null)
     ]);
     const sdkTimeout = new Promise((_, reject) => {
       timeoutId = window.setTimeout(() => reject(new Error("Firebase SDK load timed out.")), FIREBASE_READ_TIMEOUT_MS);
     });
     firebasePromise = Promise.race([sdkImports, sdkTimeout]).finally(() => {
       if (timeoutId) window.clearTimeout(timeoutId);
-    }).then(([appModule, databaseModule]) => {
+    }).then(([appModule, databaseModule, appCheckModule]) => {
       const app = appModule.initializeApp(firebaseConfig);
+      let appCheck = null;
+      if (appCheckModule && siteKey) {
+        appCheck = appCheckModule.initializeAppCheck(app, {
+          provider: new appCheckModule.ReCaptchaEnterpriseProvider(siteKey),
+          isTokenAutoRefreshEnabled: true
+        });
+      }
       const database = databaseModule.getDatabase(app, firebaseConfig.databaseURL);
-      const localHost = ["localhost", "127.0.0.1"].includes(window.location.hostname);
-      if (localHost) databaseModule.connectDatabaseEmulator(database, "127.0.0.1", 9000);
+      if (localHost && USE_FIREBASE_EMULATORS) {
+  databaseModule.connectDatabaseEmulator(database, "127.0.0.1", 9000);
+}
 
       return {
         app,
+        appCheck,
+        getAppCheckToken: appCheckModule?.getToken || null,
         database,
         ref: databaseModule.ref,
         onValue: databaseModule.onValue,
         get: databaseModule.get,
-        set: databaseModule.set
+        set: databaseModule.set,
+        update: databaseModule.update
       };
     }).catch((error) => {
       firebasePromise = undefined;
@@ -209,7 +267,13 @@ async function loadFirebaseAuth() {
     ]).then(([firebase, authModule]) => {
       const localHost = ["localhost", "127.0.0.1"].includes(window.location.hostname);
       const auth = authModule.getAuth(firebase.app);
-      if (localHost) authModule.connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
+      if (localHost && USE_FIREBASE_EMULATORS) {
+  authModule.connectAuthEmulator(
+    auth,
+    "http://127.0.0.1:9099",
+    { disableWarnings: true }
+  );
+}
       return {
         ...firebase,
         auth,
@@ -227,35 +291,99 @@ async function loadFirebaseAuth() {
 }
 
 
-export async function getRegistrationAppCheckToken() {
+async function ensureRegistrationAppCheck() {
   const localHost = ["localhost", "127.0.0.1"].includes(window.location.hostname);
-  if (localHost) return ""; // The Functions emulator bypasses App Check verification locally.
+  if (localHost) return null;
 
-  const siteKey = String(import.meta.env?.VITE_FIREBASE_APPCHECK_SITE_KEY || "").trim();
-  if (!siteKey) {
-    throw new Error("Secure registration is not configured yet. Please contact the organisers.");
+  const firebase = await loadFirebase();
+  if (!firebase.appCheck || !firebase.getAppCheckToken) {
+    throw new Error("Registration security is not configured. Please contact the organisers.");
   }
+  const token = await firebase.getAppCheckToken(firebase.appCheck);
+  if (!token?.token) throw new Error("The registration security check could not be completed. Please try again.");
+  return token.token;
+}
 
-  if (!registrationAppCheckPromise) {
-    registrationAppCheckPromise = Promise.all([
-      loadFirebase(),
-      import("https://www.gstatic.com/firebasejs/12.18.0/firebase-app-check.js")
-    ]).then(([firebase, appCheckModule]) => ({
-      appCheck: appCheckModule.initializeAppCheck(firebase.app, {
-        provider: new appCheckModule.ReCaptchaV3Provider(siteKey),
-        isTokenAutoRefreshEnabled: true
-      }),
-      getLimitedUseToken: appCheckModule.getLimitedUseToken
-    })).catch((error) => {
-      registrationAppCheckPromise = undefined;
-      throw error;
-    });
-  }
+function registrationPath(registrationId) {
+  const id = String(registrationId || "");
+  if (!/^[A-Z0-9-]{8,80}$/.test(id)) throw new Error("Invalid registration reference.");
+  return `registrations/${id}`;
+}
 
-  const { appCheck, getLimitedUseToken } = await registrationAppCheckPromise;
-  const tokenResponse = await getLimitedUseToken(appCheck);
-  if (!tokenResponse?.token) throw new Error("The registration security check could not be completed. Please try again.");
-  return tokenResponse.token;
+export async function submitFirebaseRegistration(record) {
+  if (!record?.id || record.id !== String(record.id).toUpperCase()) throw new Error("Invalid registration reference.");
+  if (record.status !== "pending" || record.schemaVersion !== 1) throw new Error("Invalid registration record.");
+  if (!record.pdfBase64 || !record.pdfSha256 || !record.pdfSizeBytes) throw new Error("The registration PDF archive is incomplete.");
+  await ensureRegistrationAppCheck();
+  const { database, ref, update } = await loadFirebase();
+  const { pdfBase64, ...metadata } = record;
+  const pdfRecord = {
+    id: record.id,
+    pdfEncoding: record.pdfEncoding,
+    pdfContentType: record.pdfContentType,
+    pdfSizeBytes: record.pdfSizeBytes,
+    pdfSha256: record.pdfSha256,
+    pdfBase64
+  };
+  // A single multi-location update keeps the metadata and PDF archive in sync.
+  if (!/^GLC[A-Z]{2}[0-9]{4}27-[A-Z]{2}-[0-9]{3}$/.test(String(record.registrationNumber || ""))) throw new Error("Invalid registration number.");
+  await update(ref(database), {
+    [registrationPath(record.id)]: metadata,
+    [`registrationPdfs/${record.id}`]: pdfRecord,
+    [`registrationNumberIndex/${record.registrationNumber}`]: record.id
+  });
+  return { id: record.id, saved: true };
+}
+
+export async function getFirebaseRegistrationPdf(registrationId) {
+  const id = String(registrationId || "");
+  if (!/^[A-Z0-9-]{8,80}$/.test(id)) throw new Error("Invalid registration reference.");
+  const { auth } = await loadFirebaseAuth();
+  if (!isAdminUser(auth.currentUser)) throw new Error("Administrator sign-in is required to access registration PDFs.");
+  await ensureRegistrationAppCheck();
+  const { database, ref, get } = await loadFirebase();
+  const snapshot = await get(ref(database, `registrationPdfs/${id}`));
+  if (!snapshot.exists()) throw new Error("The original PDF is not present in the registration archive.");
+  const value = snapshot.val();
+  if (value?.id !== id) throw new Error("The PDF archive reference does not match this registration.");
+  return value;
+}
+
+export async function listFirebaseRegistrations() {
+  const { auth } = await loadFirebaseAuth();
+  if (!isAdminUser(auth.currentUser)) throw new Error("Administrator sign-in is required to view registrations.");
+  await ensureRegistrationAppCheck();
+  const { database, ref, get } = await loadFirebase();
+  const snapshot = await get(ref(database, "registrations"));
+  return snapshot.exists() ? (snapshot.val() || {}) : {};
+}
+
+export async function subscribeFirebaseRegistrations(onRegistrations, onError) {
+  const { auth } = await loadFirebaseAuth();
+  if (!isAdminUser(auth.currentUser)) throw new Error("Administrator sign-in is required to view registrations.");
+  await ensureRegistrationAppCheck();
+  const { database, ref, onValue } = await loadFirebase();
+  return onValue(
+    ref(database, "registrations"),
+    (snapshot) => onRegistrations(snapshot.exists() ? (snapshot.val() || {}) : {}),
+    (error) => onError?.(error)
+  );
+}
+
+export async function updateFirebaseRegistrationReview(registrationId, { status, adminNotes = "" } = {}) {
+  const { auth } = await loadFirebaseAuth();
+  if (!isAdminUser(auth.currentUser)) throw new Error("Administrator sign-in is required to update registrations.");
+  if (!["pending", "approved", "rejected", "changes_requested"].includes(status)) throw new Error("Invalid registration status.");
+  if (String(adminNotes).length > 1000) throw new Error("Admin notes must be 1,000 characters or fewer.");
+  await ensureRegistrationAppCheck();
+  const { database, ref, update } = await loadFirebase();
+  await update(ref(database, registrationPath(registrationId)), {
+    status,
+    adminNotes: String(adminNotes).trim(),
+    reviewedAt: Date.now(),
+    reviewedBy: ADMIN_EMAIL_ADDRESS
+  });
+  return true;
 }
 
 const NOTIFICATIONS_ROOT = "notifications";
@@ -529,3 +657,5 @@ export async function deleteFirebaseInternalMatch(matchId) {
 export async function writeFirebaseInternalPlayerStats(stats) {
   return setFirebaseSdk("internalPlayerStats", stats);
 }
+
+

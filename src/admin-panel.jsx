@@ -4,6 +4,7 @@ import { ADMIN_ROSTER, createEmptyInternalMatch, createInternalMatchId, startAdm
 import { createInternalMatch, deleteInternalMatch, listInternalMatches } from "./store.js";
 import { observeAdminAuth, signInAdmin, signOutAdmin, writeFirebaseNotification } from "./firebase.js";
 import { matchPath, scorerPath } from "./data.js";
+import RegistrationAdmin from "./registration-admin.jsx";
 
 
 const accents = ["#ff675d", "#76caff", "#efff3f", "#c39aff", "#ffb160", "#74d79a"];
@@ -174,6 +175,7 @@ export default function AdminPanel() {
   return <section className="admin-mode comic-panel dark-panel">
     <div className="panel-heading"><div><span className="panel-kicker">GLC27 ADMIN / MATCHES</span><ComicTitle as="h2">Create a <i>match.</i></ComicTitle></div><button type="button" className="modal-close-button close-button offline-safe" onClick={exit}>Exit admin ×</button></div>
     <div className="admin-inner">
+      <RegistrationAdmin />
       <form className="admin-match-form" onSubmit={create}>
         <div className="admin-form-grid">
           <label>Match label<input value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} /></label>

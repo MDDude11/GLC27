@@ -7,24 +7,6 @@ const githubPages = process.env.GITHUB_ACTIONS === "true";
 export default defineConfig({
   base: githubPages ? "/GLC27/" : "/",
   plugins: [react()],
-  server: {
-    proxy: {
-      "/api/send-registration-email": {
-        target: "http://127.0.0.1:5001",
-        changeOrigin: true,
-        rewrite: () => "/glc2k27/asia-southeast1/sendRegistrationEmail"
-      }
-    }
-  },
-  preview: {
-    proxy: {
-      "/api/send-registration-email": {
-        target: "http://127.0.0.1:5001",
-        changeOrigin: true,
-        rewrite: () => "/glc2k27/asia-southeast1/sendRegistrationEmail"
-      }
-    }
-  },
   build: {
     rollupOptions: {
       input: {

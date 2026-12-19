@@ -1,20 +1,24 @@
-# GLC27 v23.8.6 — Security, connectivity and visual refinement
+# GLC27 v23.8.7 — Private registration archive
 
 ## Current release
 
-- The player registration form includes personal details, conditional GLT10CUP 2026 team selection, a May 1–July 20, 2027 availability calendar, committee interest and the tournament commitment policy.
-- Applicants can download their registration PDF after submission. The PDF is emailed only to `manaansh2@gmail.com`; no applicant email copy is sent.
-- Organiser and scorer tools use verified Firebase Authentication. No admin/scorer password is embedded in the site.
-- Realtime Database writes and internal-match records are restricted to the verified organiser account.
-- The offline notice waits two seconds before appearing, avoiding transient startup/reconnection flashes.
+- The player registration form collects player identity, cricket profile, tournament history, availability and committee interest.
+- Each registration generates an original PDF limited to **1 MB**. The PDF bytes are stored in Firebase Realtime Database as Base64, with a SHA-256 fingerprint for integrity verification.
+- Reconstructed admin downloads are byte-for-byte copies of the original PDF. The admin interface verifies file signature, byte length and SHA-256 before preview or download.
+- Open-ended responses are limited to 500 characters; the final additional-notes field allows 1,000 characters.
+- Registration records are readable only by the verified administrator account `manaansh2@gmail.com`. Public clients can create a new pending record but cannot read, update or delete existing registrations.
+- The organiser workspace includes a live registration archive, search, status review, internal notes, PDF preview and PDF download.
+- Registration no longer uses Firebase Cloud Functions, SMTP secrets or Cloud Storage.
+- The existing organiser/scorer authentication and match-management features remain in place.
 
 ## Local testing
 
 1. Install dependencies with `npm ci`.
-2. Start the local Firebase services with `firebase emulators:start --only auth,database,functions`.
+2. Start the local Firebase services with `firebase emulators:start --only auth,database`.
 3. In another terminal, run `npm run dev`.
-4. Open `http://localhost:5173/questionnaire.html`.
-5. Use dummy player details. The local Functions emulator bypasses App Check; it does not send mail unless you explicitly configure a local SMTP test account.
+4. Open `http://localhost:5173/questionnaire.html` to test the public form.
+5. Open `http://localhost:5173/settings.html` to test the organiser workspace. Create a verified `manaansh2@gmail.com` account in the Auth emulator before signing in.
+6. Use dummy player details only. The local app skips production App Check on localhost and sends registration records to the local Database emulator.
 
 The local Authentication and Database emulators are separate from production. Do not use real player data while testing.
 
@@ -150,22 +154,36 @@ The v18 release family includes the complete incremental patch history for v17.5
 - Added installable PWA support, persistent offline Firebase write queue, ordered revisions, race protection, and improved modal/release-note behaviour.
 
 
-## v23.8.6 setup notes — administrator and registration delivery
+## v23.8.7 setup notes — private registration archive
 
-The source package contains the security rules and registration-email function, but source changes do not alter the live Firebase project until they are deployed.
+The registration archive uses the project's existing Realtime Database and verified administrator account. It does not require Firebase Blaze, Cloud Functions, SMTP credentials or Cloud Storage.
 
-1. In Firebase Console → Authentication → Sign-in method, enable **Email/Password**. Create the administrator account `manaansh2@gmail.com`, verify that email address, and use a strong unique password. No password is stored in this repository.
-2. In Firebase App Check, register the web app with **reCAPTCHA v3** and add the public website domains (including `mddude11.github.io`). Add the resulting site key to the GitHub repository under Settings → Secrets and variables → Actions → Variables as `VITE_FIREBASE_APPCHECK_SITE_KEY`. The optional `VITE_REGISTRATION_EMAIL_ENDPOINT` variable can be left unset because the production function URL is already the default.
-3. Configure the mail sender as Firebase Functions secrets using `firebase functions:secrets:set GLC27_SMTP_HOST`, `GLC27_SMTP_PORT`, `GLC27_SMTP_USER`, and `GLC27_SMTP_PASSWORD`. For a Gmail sender, use `smtp.gmail.com`, port `465`, the sender address, and a Google App Password (not the normal Google account password). Never put these credentials in frontend variables or this repository.
-4. Deploy the function with `firebase deploy --only functions`. Grant the function's default compute service account the Firebase App Check Token Verifier role so the server can consume one-time App Check tokens.
-5. Build and publish the updated frontend only after the App Check site key is available to the build. Then sign in once as the verified administrator so older `custom-*` and `ITB11-*` records can be migrated from the public match collection to the private collection.
-6. Deploy the included database rules with `firebase deploy --only database`. The public `/matches` collection remains readable for viewers, but writes require the verified administrator account. `/internalMatches` and `/internalPlayerStats` are administrator-only. Check Firebase Console → Realtime Database → Rules after deployment to confirm the new rules are active.
+1. In Firebase Console → Authentication → Sign-in method, enable **Email/Password**. Create or retain the verified administrator account `manaansh2@gmail.com` and use a strong unique password. No password is stored in this repository.
+2. In Firebase App Check, confirm that the web app is registered with **reCAPTCHA Enterprise** and that the configured site key includes the production website domain `mddude11.github.io`. Set the public site key as the GitHub repository Actions variable `VITE_FIREBASE_APPCHECK_SITE_KEY`.
+3. Build and publish the updated frontend. Review App Check metrics to confirm legitimate GLC27 traffic is receiving valid tokens before enforcing App Check.
+4. Confirm legacy private-match migration is complete, then deploy the included Realtime Database rules using `firebase deploy --only database`. A visitor can create a new validated registration at `/registrations/<id>` and its matching PDF record at `/registrationPdfs/<id>`. Only the verified `manaansh2@gmail.com` account can read or manage either path. The rules enforce the 1 MiB PDF size cap, Base64 limit, response lengths, field types and permitted availability dates.
+5. Enable App Check enforcement for **Realtime Database** in Firebase Console → Security → App Check. App Check and database security rules serve different purposes; both are required for this public-write/private-read workflow. Then test one registration and verify its preview and download from the admin archive.
 
-Registration submissions are emailed only to `manaansh2@gmail.com` with the PDF attached. The applicant's supplied email is only included as the reply-to address. The applicant can download their PDF after submitting. Public email delivery remains unavailable until the function secrets and App Check site key are configured.
+The public form generates the PDF in the browser. It rejects PDFs above 1 MiB (1,048,576 bytes), Base64-encodes the exact PDF bytes, and stores the metadata and PDF bytes in separate Realtime Database paths using one multi-location write. The administrator preview/download reconstructs the PDF from Base64 and checks the PDF header, byte count and SHA-256 before use. SHA-256 is an integrity check, not encryption; access privacy is enforced by Firebase Authentication, App Check and the Realtime Database security rules.
+This direct Spark-compatible submission design does not include a server-side per-IP rate limiter. App Check, the hidden honeypot field, create-only record rules and strict validation reduce casual abuse, but they are not equivalent to backend request throttling. The organisers should monitor App Check metrics and the registration archive; sustained abuse would require an authenticated submission flow or a backend service.
+
+### Registration record and access model
+
+- Public visitor: may create a new record only, with `status: "pending"`; cannot read the archive or modify/delete an existing record.
+- Verified organiser: may read the archive and update review status/internal notes.
+- Registration metadata and answers: stored under `/registrations/<id>`; the admin list reads this smaller record only.
+- Original PDF: stored separately under `/registrationPdfs/<id>` as Base64. The admin dashboard fetches it only when Preview or Download is selected. Both records carry the byte count and SHA-256 fingerprint, and the values must match before the PDF is opened.
+- Review states: Pending review, Approved, Rejected and Changes requested.
+- Response caps: 500 characters for open-ended fields and 1,000 characters for the final additional-notes field.
+
+App Check reCAPTCHA Enterprise Essentials currently includes up to 10,000 assessments per calendar month per organisation without billing; requests beyond the quota may be rejected until the next month if billing is not enabled. See the official [Firebase App Check](https://firebase.google.com/docs/app-check) and [Google reCAPTCHA billing information](https://docs.cloud.google.com/recaptcha/docs/billing-information) documentation when setting up enforcement.
 
 ## Firebase Hosting
 Install the CLI with `npm install -g firebase-tools`, then authenticate with `firebase login`. From the repository root:
 
+`npm run lint`
+`npm run check-imports`
+`npm run test:registration`
 `npm run build`
 `firebase deploy --only hosting`
 
@@ -175,9 +193,7 @@ Realtime Database writes are restricted to the verified Firebase Authentication 
 
 Before first production use, enable Email/Password in Firebase Authentication and create the `manaansh2@gmail.com` account. Verify its email address and use a strong password that is never stored in this repository. The site contains no administrator password.
 
-Registration emails are sent only to `manaansh2@gmail.com`. The applicant can download their PDF; their email address is used only as the reply-to address. Configure the four `GLC27_SMTP_*` Functions secrets, register the web app with Firebase App Check / reCAPTCHA v3, then configure the public site key as `VITE_FIREBASE_APPCHECK_SITE_KEY` (and as the GitHub Actions repository variable with the same name if building with Pages). The email function rejects requests without a valid, single-use App Check token. For App Check token consumption, grant the function's default compute service account the Firebase App Check Token Verifier role.
-
-For local development, start the Auth, Database and Functions emulators together with `firebase emulators:start --only auth,database,functions`. The emulator UI is available at `http://127.0.0.1:4000`; create a local test account with the administrator email and mark it verified in the emulator. Local emulator accounts and records are separate from production.
+For local development, start the Auth and Database emulators with `firebase emulators:start --only auth,database`. The emulator UI is available at `http://127.0.0.1:4000`; create a local test account with the administrator email and mark it verified in the emulator. Local emulator accounts and records are separate from production.
 
 
 ## v14 internal admin

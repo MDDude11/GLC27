@@ -1,24 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ComicTitle, SiteFrame } from "./components.jsx";
-import { TEAMS, sitePath } from "./data.js";
-import { buildRegistrationPdf, downloadRegistrationPdf, pdfBytesToBase64 } from "./registration-pdf.js";
-import { getRegistrationAppCheckToken } from "./firebase.js";
+import { TEAMS } from "./data.js";
+import {
+  buildRegistrationPdf,
+  pdfBytesToBase64,
+  sha256Hex,
+  getVerifiedRegistrationPdf,
+  downloadPdfBytes,
+  registrationPdfFilename,
+  MAX_REGISTRATION_PDF_BYTES
+} from "./registration-pdf.js";
+import { submitFirebaseRegistration } from "./firebase.js";
 
 const TOURNAMENT_YEAR = 2027;
-const REGISTRATION_EMAIL_ENDPOINT = "https://asia-southeast1-glc2k27.cloudfunctions.net/sendRegistrationEmail";
-
-function getRegistrationEmailEndpoint() {
-  const localHost = ["localhost", "127.0.0.1"].includes(window.location.hostname);
-  // Local Vite dev/preview proxies this route to the Firebase Functions emulator.
-  if (localHost) return sitePath("/api/send-registration-email");
-  // Use the deployed function directly so the form also works on GitHub Pages,
-  // which cannot run Firebase Hosting rewrites.
-  return String(import.meta.env?.VITE_REGISTRATION_EMAIL_ENDPOINT || REGISTRATION_EMAIL_ENDPOINT).trim();
-}
+const OPEN_TEXT_LIMIT = 500;
+const ADDITIONAL_NOTES_LIMIT = 1000;
 const MONTHS = [4, 5, 6];
 const WEEKDAYS = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
 const AGE_OPTIONS = Array.from({ length: 9 }, (_, index) => String(index + 10));
-const TEAM_OPTIONS = Object.values(TEAMS).map((team) => ({ value: team.code, label: team.name }));
+const TEAM_OPTIONS = [...Object.values(TEAMS).map((team) => ({ value: team.code, label: team.name })), { value: "MAP", label: "MAP" }];
 const COMMITTEE_AREAS = ["Match operations", "Scoring", "Team coordination", "Ground and logistics", "Photography / media", "Communications", "Other"];
 const TIME_OPTIONS = [
   ["all-day", "I am available throughout the day"],
@@ -229,6 +229,16 @@ export default function QuestionnairePage() {
     required.forEach((id) => { if (!String(answers[id] ?? "").trim()) next[id] = "This field is required."; });
     if (answers.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(answers.email.trim())) next.email = "Enter a valid email address.";
     if (answers.personalPhone && answers.personalPhone.replace(/[^0-9]/g, "").length < 7) next.personalPhone = "Enter a valid phone number.";
+    for (const [id, limit] of Object.entries({
+      tournamentSuggestion: OPEN_TEXT_LIMIT,
+      cricketExperience: OPEN_TEXT_LIMIT,
+      dateAvailabilityDetails: OPEN_TEXT_LIMIT,
+      availabilityNotes: OPEN_TEXT_LIMIT,
+      committeeExperience: OPEN_TEXT_LIMIT,
+      otherNotes: ADDITIONAL_NOTES_LIMIT
+    })) {
+      if (String(answers[id] || "").length > limit) next[id] = `Use ${limit.toLocaleString("en-IN")} characters or fewer.`;
+    }
     if (answers.guardianPhone && answers.guardianPhone.replace(/[^0-9]/g, "").length < 7) next.guardianPhone = "Enter a valid phone number.";
     if (answers.played2026 === "Yes" && !answers.teamName) next.teamName = "Select the team you represented in 2026.";
     if (!answers.availabilityDates.length) next.availabilityDates = "Select at least one date from the calendar.";
@@ -264,49 +274,91 @@ export default function QuestionnairePage() {
     setSaving(true);
     setStatus("");
     setDeliveryStatus("");
-    let payload = null;
+    let localSubmission = null;
     try {
-      const id = `GLC27-${TOURNAMENT_YEAR}-${Date.now().toString(36).toUpperCase()}`;
-      payload = { id, submittedAt: new Date().toISOString(), year: TOURNAMENT_YEAR, answers: { ...answers } };
-      const pdfBytes = buildRegistrationPdf(payload);
-      const appCheckToken = await getRegistrationAppCheckToken();
-      const requestHeaders = { "Content-Type": "application/json" };
-      if (appCheckToken) requestHeaders["X-Firebase-AppCheck"] = appCheckToken;
-      const response = await fetch(getRegistrationEmailEndpoint(), {
-        method: "POST",
-        headers: requestHeaders,
-        body: JSON.stringify({
-          submissionId: payload.id,
-          playerName: payload.answers.name,
-          playerEmail: payload.answers.email,
-          pdfBase64: pdfBytesToBase64(pdfBytes),
-          website: payload.answers.website || ""
-        })
-      });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.message || "Your registration could not be sent. Please try again.");
-      setSubmission(payload);
-      setSubmitted(true);
-      setDeliveryStatus("Your registration has been received by the organising committee.");
-    } catch (error) {
-      console.error("Registration delivery failed.", error);
-      if (payload) {
-        setSubmission(payload);
-        setDeliveryStatus("The organiser email could not be delivered. Your PDF is ready to download, but the organising committee has not yet received this registration. Please contact the organisers after downloading it.");
+      // The honeypot is never stored. A filled value is treated as automated traffic.
+      if (String(answers.website || "").trim()) {
+        setSubmitted(true);
+        setDeliveryStatus("Thank you. Your response has been recorded.");
+        return;
       }
-      setStatus(error.message || "Your registration could not be submitted. Please try again.");
+
+      const randomPart = globalThis.crypto?.randomUUID?.().replace(/-/g, "").slice(0, 10).toUpperCase()
+        || Math.random().toString(36).slice(2, 12).toUpperCase();
+      const id = `GLC27-${TOURNAMENT_YEAR}-${Date.now().toString(36).toUpperCase()}-${randomPart}`;
+      const nameParts = String(answers.name || "").trim().split(/\s+/).filter(Boolean);
+      const initials = ((nameParts[0]?.[0] || "X") + (nameParts.length > 1 ? nameParts[nameParts.length - 1][0] : nameParts[0]?.[1] || "X")).toUpperCase().replace(/[^A-Z]/g, "X");
+      const birthYear = String(answers.dob || "").slice(0, 4);
+      if (!/^\d{4}$/.test(birthYear)) throw new Error("A valid date of birth is required to generate your registration number.");
+      const random = globalThis.crypto.getRandomValues(new Uint8Array(5));
+      const suffixLetters = String.fromCharCode(65 + random[0] % 26, 65 + random[1] % 26);
+      const suffixDigits = `${random[2] % 10}${random[3] % 10}${random[4] % 10}`;
+      const registrationNumber = `GLC${initials}${birthYear}27-${suffixLetters}-${suffixDigits}`;
+      const submittedAt = new Date().toISOString();
+      const payload = { id, registrationNumber, submittedAt, year: TOURNAMENT_YEAR, answers: { ...answers } };
+      const pdfBytes = buildRegistrationPdf(payload);
+      if (pdfBytes.byteLength > MAX_REGISTRATION_PDF_BYTES) {
+        throw new Error("Your generated registration PDF exceeds the 1 MB limit. Please shorten the optional written responses and try again.");
+      }
+      if (new TextDecoder("ascii").decode(pdfBytes.subarray(0, 5)) !== "%PDF-") {
+        throw new Error("The registration PDF could not be validated. Please try again.");
+      }
+
+      const pdfBase64 = pdfBytesToBase64(pdfBytes);
+      const pdfSha256 = await sha256Hex(pdfBytes);
+      localSubmission = {
+        ...payload,
+        pdfEncoding: "base64",
+        pdfContentType: "application/pdf",
+        pdfBase64,
+        pdfSizeBytes: pdfBytes.byteLength,
+        pdfSha256
+      };
+      setSubmission(localSubmission);
+
+      const storedAnswers = { ...payload.answers };
+      delete storedAnswers.website;
+      if (!storedAnswers.committeeAreas?.length) delete storedAnswers.committeeAreas;
+      const record = {
+        id,
+        registrationNumber,
+        schemaVersion: 1,
+        submittedAt: Date.now(),
+        submittedAtIso: submittedAt,
+        status: "pending",
+        playerName: String(answers.name).trim(),
+        playerEmail: String(answers.email).trim().toLowerCase(),
+        answers: storedAnswers,
+        pdfEncoding: "base64",
+        pdfContentType: "application/pdf",
+        pdfSizeBytes: pdfBytes.byteLength,
+        pdfSha256,
+        pdfBase64
+      };
+
+      await submitFirebaseRegistration(record);
+      setSubmitted(true);
+      setDeliveryStatus("Your registration and original PDF have been saved to the GLC27 registration archive.");
+    } catch (error) {
+      console.error("Registration archive submission failed.", error);
+      if (localSubmission) {
+        setDeliveryStatus("Your PDF is ready to download, but the registration has not been confirmed as saved. Please download the PDF and contact the organisers.");
+      }
+      setStatus(error.message || "Your registration could not be saved. Please try again.");
     } finally {
       setSaving(false);
     }
   };
 
-  const downloadPdf = () => {
+  const downloadPdf = async () => {
     if (!submission) return;
     try {
-      downloadRegistrationPdf(submission);
+      const blob = await getVerifiedRegistrationPdf(submission);
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      downloadPdfBytes(bytes, registrationPdfFilename(submission.answers?.name));
     } catch (error) {
-      console.error("Could not create the registration PDF.", error);
-      setDeliveryStatus("The PDF could not be created on this device. Please try another browser.");
+      console.error("Could not verify or download the registration PDF.", error);
+      setDeliveryStatus(error.message || "The PDF could not be verified. Please submit the form again.");
     }
   };
 
@@ -335,13 +387,13 @@ export default function QuestionnairePage() {
         <div className="registration-success-art" aria-hidden="true">✓</div>
         <span className="panel-kicker">GLC27 / REGISTRATION</span>
         <ComicTitle as="h2">Registration submitted.</ComicTitle>
-        <p>Your registration has been sent to the organising committee. You can download a copy for your records.</p>
-        <div className="registration-success-meta"><span>REGISTRATION REFERENCE</span><strong>{submission?.id}</strong><span>DELIVERY</span><strong>Sent to the organising committee</strong></div>
+        <p>{submission ? "Your registration has been saved to the private GLC27 registration archive. You can download a copy for your records." : "Thank you. Your response has been received."}</p>
+        {submission && <div className="registration-success-meta"><span>REGISTRATION REFERENCE</span><strong>{submission.id}</strong><span>DELIVERY</span><strong>Saved to the admin archive</strong></div>}
         <div className="registration-success-actions">
-          <button className="comic-button primary" type="button" onClick={downloadPdf}>Download PDF ↓</button>
+          {submission && <button className="comic-button primary" type="button" onClick={downloadPdf}>Download PDF ↓</button>}
           <button className="comic-button registration-new-button" type="button" onClick={startAnother}>Start another registration</button>
         </div>
-        {deliveryStatus && <p className="registration-email-status is-success" role="status">{deliveryStatus}</p>}
+        {deliveryStatus && <p className="registration-submit-status is-success" role="status">{deliveryStatus}</p>}
       </section> : <section className="registration-form-shell comic-panel paper-panel">
         <div className="registration-form-topline">
           <div><span className="panel-kicker">PLAYER REGISTRATION</span><h2>GLC27 REGISTRATION FORM</h2><p>Complete all required fields. Your information will be used for GLC27 registration, selection, scheduling and tournament-related communication.</p></div>
@@ -390,11 +442,11 @@ export default function QuestionnairePage() {
               <div className="registration-conditional-title"><span>GLT10CUP 2026</span><b>Previous tournament details</b><small>Select the team you represented and leave any feedback for the organisers.</small></div>
               <div className="registration-field-grid two-columns">
                 <Field id="reg-team-name" label="Team name" required error={errors.teamName}><SelectField id="reg-team-name" value={answers.teamName} onChange={(event) => update("teamName", event.target.value)} placeholder="Select your 2026 team" options={TEAM_OPTIONS} invalid={!!errors.teamName} /></Field>
-                <Field id="reg-tournament-suggestion" label="Feedback / suggestions" help="Optional — share feedback or suggestions about GLT10CUP 2026."><textarea id="reg-tournament-suggestion" rows="3" value={answers.tournamentSuggestion} onChange={(event) => update("tournamentSuggestion", event.target.value)} placeholder="Your feedback or suggestions..." /></Field>
+                <Field id="reg-tournament-suggestion" label="Feedback / suggestions" help={`Optional — ${OPEN_TEXT_LIMIT} characters maximum.`}><textarea id="reg-tournament-suggestion" rows="3" value={answers.tournamentSuggestion} onChange={(event) => update("tournamentSuggestion", event.target.value)} placeholder="Your feedback or suggestions..." maxLength={OPEN_TEXT_LIMIT} /></Field>
               </div>
             </div>}
-            <Field id="reg-cricket-experience" label="Cricket experience / achievements" help="Optional — mention teams, tournaments or achievements relevant to your playing experience.">
-              <textarea id="reg-cricket-experience" rows="3" value={answers.cricketExperience} onChange={(event) => update("cricketExperience", event.target.value)} placeholder="A little about your cricket background..." />
+            <Field id="reg-cricket-experience" label="Cricket experience / achievements" help={`Optional — ${OPEN_TEXT_LIMIT} characters maximum.`}>
+              <textarea id="reg-cricket-experience" rows="3" value={answers.cricketExperience} onChange={(event) => update("cricketExperience", event.target.value)} placeholder="A little about your cricket background..." maxLength={OPEN_TEXT_LIMIT} />
             </Field>
           </section>
 
@@ -407,10 +459,10 @@ export default function QuestionnairePage() {
               <div className="registration-time-heading"><span>TIME AVAILABILITY</span><b>What hours can you be present?</b><small>Your time selection applies to every date you selected above.</small></div>
               <div className="registration-time-options">{TIME_OPTIONS.map(([value, label]) => <label key={value} className={answers.availabilityTimeMode === value ? "is-active" : ""}><input type="radio" name="availability-time-mode" value={value} checked={answers.availabilityTimeMode === value} onChange={() => update("availabilityTimeMode", value)} /><span>{label}</span></label>)}</div>
               {errors.availabilityTimeMode && <span className="registration-field-error" role="alert"><b className="registration-error-bang" aria-hidden="true">!!!</b>{errors.availabilityTimeMode}</span>}
-              {answers.availabilityTimeMode === "time-range" && <Field id="reg-date-availability-details" label="Availability for each selected date" required help="Please list every selected date separately and state the exact hours you are free on that day." error={errors.dateAvailabilityDetails}><textarea id="reg-date-availability-details" rows="5" value={answers.dateAvailabilityDetails} onChange={(event) => update("dateAvailabilityDetails", event.target.value)} aria-invalid={!!errors.dateAvailabilityDetails} placeholder={`For example:\n5 May - 3:00 PM onwards\n8 May - 10:00 AM to 6:00 PM\n12 May - unavailable until 4:00 PM`} /></Field>}
+              {answers.availabilityTimeMode === "time-range" && <Field id="reg-date-availability-details" label="Availability for each selected date" required help={`List each date and the hours you are free. ${OPEN_TEXT_LIMIT} characters maximum.`} error={errors.dateAvailabilityDetails}><textarea id="reg-date-availability-details" rows="5" value={answers.dateAvailabilityDetails} onChange={(event) => update("dateAvailabilityDetails", event.target.value)} aria-invalid={!!errors.dateAvailabilityDetails} maxLength={OPEN_TEXT_LIMIT} placeholder={`For example:\n5 May - 3:00 PM onwards\n8 May - 10:00 AM to 6:00 PM\n12 May - unavailable until 4:00 PM`} /></Field>}
             </div>
-            <Field id="reg-availability-notes" label="Any other availability notes?" help="Optional — include anything else the organisers should know about your schedule.">
-              <textarea id="reg-availability-notes" rows="3" value={answers.availabilityNotes} onChange={(event) => update("availabilityNotes", event.target.value)} placeholder="Additional scheduling information..." />
+            <Field id="reg-availability-notes" label="Any other availability notes?" help={`Optional — ${OPEN_TEXT_LIMIT} characters maximum.`}>
+              <textarea id="reg-availability-notes" rows="3" value={answers.availabilityNotes} onChange={(event) => update("availabilityNotes", event.target.value)} placeholder="Additional scheduling information..." maxLength={OPEN_TEXT_LIMIT} />
             </Field>
 
             <div className="registration-committee-panel">
@@ -429,7 +481,7 @@ export default function QuestionnairePage() {
                 <Field id="reg-committee-areas" label="Which areas would you be comfortable helping with?" required help="Select all that apply." error={errors.committeeAreas}>
                   <div className="registration-check-grid">{COMMITTEE_AREAS.map((area) => <label key={area} className={answers.committeeAreas.includes(area) ? "is-active" : ""}><input type="checkbox" checked={answers.committeeAreas.includes(area)} onChange={(event) => update("committeeAreas", event.target.checked ? [...answers.committeeAreas, area] : answers.committeeAreas.filter((item) => item !== area))} />{area}</label>)}</div>
                 </Field>
-                <Field id="reg-committee-experience" label="Relevant skills or experience" help="Optional — tell us about any experience that could help the organising team."><textarea id="reg-committee-experience" rows="3" value={answers.committeeExperience} onChange={(event) => update("committeeExperience", event.target.value)} placeholder="For example: scoring, event planning, photography, coordination..." /></Field>
+                <Field id="reg-committee-experience" label="Relevant skills or experience" help={`Optional — ${OPEN_TEXT_LIMIT} characters maximum.`}><textarea id="reg-committee-experience" rows="3" value={answers.committeeExperience} onChange={(event) => update("committeeExperience", event.target.value)} placeholder="For example: scoring, event planning, photography, coordination..." maxLength={OPEN_TEXT_LIMIT} /></Field>
               </div>}
             </div>
           </section>
@@ -463,7 +515,7 @@ export default function QuestionnairePage() {
               <label className={errors.contactConsent ? "has-error" : ""}><input type="checkbox" checked={answers.contactConsent} onChange={(event) => update("contactConsent", event.target.checked)} /><span><b>The organisers may contact me about GLC27.</b><small>This consent covers registration, scheduling and tournament-related communication.</small>{errors.contactConsent && <em>{errors.contactConsent}</em>}</span>{errors.contactConsent && <strong className="registration-error-bang" aria-hidden="true">!!!</strong>}</label>
               {Number(answers.age) < 18 && Number(answers.age) >= 10 && <label className={errors.guardianConsent ? "has-error" : ""}><input type="checkbox" checked={answers.guardianConsent} onChange={(event) => update("guardianConsent", event.target.checked)} /><span><b>My parent or guardian is aware of and agrees to this registration.</b><small>Required for applicants under 18.</small>{errors.guardianConsent && <em>{errors.guardianConsent}</em>}</span>{errors.guardianConsent && <strong className="registration-error-bang" aria-hidden="true">!!!</strong>}</label>}
             </div>
-            <Field id="reg-other-notes" label="Anything else the organisers should know?" help="Optional."><textarea id="reg-other-notes" rows="3" value={answers.otherNotes || ""} onChange={(event) => update("otherNotes", event.target.value)} placeholder="Additional information (optional)..." /></Field>
+            <Field id="reg-other-notes" label="Anything else the organisers should know?" help={`Optional — ${ADDITIONAL_NOTES_LIMIT.toLocaleString("en-IN")} characters maximum.`}><textarea id="reg-other-notes" rows="3" value={answers.otherNotes || ""} onChange={(event) => update("otherNotes", event.target.value)} maxLength={ADDITIONAL_NOTES_LIMIT} placeholder="Additional information (optional)..." /></Field>
           </section>
 
           {status && <p className="registration-form-status" role="alert">{status}</p>}

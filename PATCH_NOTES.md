@@ -1,3 +1,16 @@
+# v23.8.7 — Private registration archive and PDF integrity
+
+- Replaced the paid Cloud Functions email workflow with direct, validated Firebase Realtime Database registration storage.
+- Added administrator-only registration archive access using the existing verified `manaansh2@gmail.com` Firebase Authentication account.
+- Added live submission listing, search, status tracking, internal notes, PDF preview and PDF download to the organiser workspace.
+- Registration PDFs are capped at 1 MiB. PDF bytes are stored as Base64 with SHA-256 and byte-length metadata; the admin flow verifies both before preview/download.
+- Added 500-character limits for open-ended answers and a 1,000-character limit for final additional notes.
+- Updated Realtime Database rules so public visitors can create only new pending submissions; only the verified administrator can read or manage the archive.
+- Updated App Check initialization to use the configured reCAPTCHA Enterprise provider before Firebase Database access.
+- Added the MAP option to the 2026 team selector without changing tournament team definitions.
+- Removed the unused registration Cloud Function, SMTP secrets, Hosting rewrite and Functions emulator dependency.
+- Bumped the PWA cache and app version to 23.8.7.
+
 # v23.8.6 — Security, connectivity, performance and registration contrast
 
 - Replaced the client-side administrator password model with Firebase Email/Password Authentication restricted to the verified `manaansh2@gmail.com` account.
