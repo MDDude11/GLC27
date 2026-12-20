@@ -300,3 +300,13 @@ The build previously labelled v21 was formally treated as v20.
 - Phone pass: nav scrolls horizontally instead of wrapping/clipping, 44px+ tap targets everywhere, 16px inputs (no iOS focus zoom), sticky registration submit bar, tables scroll inside their panels, single-column grids and safe-area padding at small widths.
 - Readability floor: body text 16px, kickers/labels no longer below 11px, consistent panel/button/pill treatment across home, hub, registration, settings, scorer, viewer and about.
 - No backend or paid services added; Firebase remains on the free Spark plan. Refreshed the service-worker cache identifier for v23.9.2.
+
+## v23.9.3 — Dark-mode contrast fix
+
+- Surface-aware foreground rule: text on accent/pastel/lemon/yellow/cream surfaces always uses dark ink in both themes, instead of inheriting the theme text colour (which was near-white in dark mode).
+- Comic titles are now ink on a full-height accent marker plaque in both themes; questionnaire hero/success headings are solid ink on cream with no outline stroke. Fixes pale/white headings on lemon strips (questionnaire hero, Settings hero and card headings).
+- Questionnaire section-header subtitles, progress percentage and Submit button now render dark ink on their pastel/yellow fills in dark mode.
+- Settings: selected theme-mode button, comic-colour label/swatches and the text-size percentage bubble use dark ink on their lemon/cream fills; card headings use normal letter-spacing and line-height so they no longer look cramped or overlapping.
+- Theme sync fix: `applyThemeMode` broadcasts a same-tab `glt-theme-changed` event; the Settings theme picker and topbar toggle listen to it plus storage (other tabs) and device theme changes in System mode, so the picker always reflects the current mode.
+- Site-wide audit of white text on accent/pastel/cream fills (nav, buttons, pills, calendar/choice selected states, modal headings, dashboard tabs/badge, amber Approve button) switched to dark ink; white remains only on genuinely dark/red/green/blue surfaces.
+- Refreshed the service-worker cache identifier for v23.9.3. No backend or paid services; Firebase remains on the free Spark plan.
