@@ -14,6 +14,28 @@ export const SCORER_SESSION_KEY = "glt_drafts_scorer_unlocked_v8";
 
 export const THEME_KEY = "glt_drafts_theme";
 
+// Theme mode is "dark", "light" or "system" (follow the device). Anything
+// unrecognised falls back to dark, matching the inline boot scripts.
+export function getThemeMode() {
+  try {
+    const saved = localStorage.getItem(THEME_KEY);
+    return saved === "light" || saved === "system" ? saved : "dark";
+  } catch { return "dark"; }
+}
+export function resolveTheme(mode = getThemeMode()) {
+  if (mode === "light" || mode === "dark") return mode;
+  try {
+    return window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+  } catch { return "dark"; }
+}
+export function applyThemeMode(mode) {
+  if (typeof document === "undefined") return "dark";
+  const resolved = resolveTheme(mode);
+  document.documentElement.dataset.theme = resolved;
+  document.documentElement.dataset.themeMode = mode;
+  return resolved;
+}
+
 export const SITE_BASE = (import.meta.env?.BASE_URL || "/").replace(/\/$/, "");
 
 

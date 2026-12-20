@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { ComicTitle, SiteFrame } from "./components.jsx";
-import { THEME_KEY, loadSettings, saveSettings, applySettingsToDocument } from "./data.js";
+import { THEME_KEY, getThemeMode, applyThemeMode, loadSettings, saveSettings, applySettingsToDocument } from "./data.js";
 import AdminPanel from "./admin-panel.jsx";
 
 function Toggle({ label, checked, onChange }) {
@@ -11,16 +11,13 @@ function Toggle({ label, checked, onChange }) {
 }
 
 export default function SettingsPage() {
-  const [dark, setDark] = useState(() => localStorage.getItem(THEME_KEY) !== "light");
+  const [themeMode, setThemeMode] = useState(() => getThemeMode());
   const [settings, setSettings] = useState(() => loadSettings());
   const [adminAccessOpen, setAdminAccessOpen] = useState(false);
-  const label = useMemo(() => dark ? "Switch to light mode" : "Switch to dark mode", [dark]);
-
-  const toggle = () => {
-    const nextDark = !dark;
-    setDark(nextDark);
-    localStorage.setItem(THEME_KEY, nextDark ? "dark" : "light");
-    document.documentElement.dataset.theme = nextDark ? "dark" : "light";
+  const chooseThemeMode = (mode) => {
+    setThemeMode(mode);
+    try { localStorage.setItem(THEME_KEY, mode); } catch {}
+    applyThemeMode(mode);
   };
 
   const updateSetting = (key, value) => {
@@ -43,9 +40,13 @@ export default function SettingsPage() {
         <article className="comic-panel paper-panel settings-card">
           <span className="panel-kicker">APPEARANCE</span>
           <ComicTitle as="h2">Theme</ComicTitle>
-          <p>Choose the light or dark presentation for the website.</p>
-          <button className={`comic-button ${dark ? "light-mode-button" : "dark-mode-button"} setting-toggle`} onClick={toggle}>{label} <span>↔</span></button>
-          <small className="settings-footnote">Your preference is saved on this device.</small>
+          <p>Choose the light or dark presentation for the website, or follow your device automatically.</p>
+          <div className="theme-mode-options" role="group" aria-label="Theme mode">
+            {[["dark", "☾ Dark"], ["light", "☀ Light"], ["system", "◐ System"]].map(([mode, label]) => (
+              <button key={mode} type="button" className={`theme-mode-option ${themeMode === mode ? "selected" : ""}`} aria-pressed={themeMode === mode} onClick={() => chooseThemeMode(mode)}>{label}</button>
+            ))}
+          </div>
+          <small className="settings-footnote">Saved on this device and applied across the whole site. The ☀/☾ button in the top bar flips dark/light anytime.</small>
 
           <div className="theme-color-picker">
             <div className="theme-color-heading">

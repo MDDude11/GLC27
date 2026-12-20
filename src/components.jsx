@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { TEAMS, loadSettings, applySettingsToDocument, THEME_KEY, sitePath, isStandalonePWA, isAndroid } from "./data.js";
+import { TEAMS, loadSettings, applySettingsToDocument, THEME_KEY, getThemeMode, resolveTheme, applyThemeMode, sitePath, isStandalonePWA, isAndroid } from "./data.js";
 import { watchFirebaseConnection, subscribeFirebaseMatches, subscribeFirebaseNotifications } from "./firebase.js";
 import { flushPendingWrites } from "./store.js";
 import { computeInnings, fallOfWickets, inningsAnalytics, teamStats } from "./engine.js";
@@ -495,6 +495,20 @@ function useDeviceNotifications() {
 }
 
 export function SiteFrame({ children, active = "" }) {
+  const [resolvedTheme, setResolvedTheme] = useState(() => resolveTheme());
+  const toggleTheme = () => {
+    const next = resolvedTheme === "dark" ? "light" : "dark";
+    try { localStorage.setItem(THEME_KEY, next); } catch {}
+    setResolvedTheme(applyThemeMode(next));
+  };
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-color-scheme: light)");
+    const onSystemChange = () => { if (getThemeMode() === "system") setResolvedTheme(applyThemeMode("system")); };
+    const onStorage = (event) => { if (event.key === THEME_KEY) setResolvedTheme(applyThemeMode(getThemeMode())); };
+    media.addEventListener?.("change", onSystemChange);
+    window.addEventListener("storage", onStorage);
+    return () => { media.removeEventListener?.("change", onSystemChange); window.removeEventListener("storage", onStorage); };
+  }, []);
   useEffect(() => {
     if (import.meta.env.PROD && "serviceWorker" in navigator) {
       void navigator.serviceWorker.register(sitePath("/sw.js"), {
@@ -530,8 +544,7 @@ export function SiteFrame({ children, active = "" }) {
       if (!appleMeta) { appleMeta = document.createElement("meta"); appleMeta.name = "apple-mobile-web-app-status-bar-style"; document.head.appendChild(appleMeta); }
       appleMeta.content = settings.disableThemedChrome ? "default" : "black-translucent";
     };
-    const saved = localStorage.getItem(THEME_KEY);
-    document.documentElement.dataset.theme = saved === "light" ? "light" : "dark";
+    setResolvedTheme(applyThemeMode(getThemeMode()));
     syncBrowserThemeColor();
     const syncManifest = () => {
       try {
@@ -622,7 +635,7 @@ export function SiteFrame({ children, active = "" }) {
         <a className={`nav-link nav-settings ${active === "settings" ? "active" : ""}`} href={sitePath("/settings")}>Settings</a>
         <a className={`nav-link nav-about ${active === "about" ? "active" : ""}`} href={sitePath("/about")}>About</a>
       </nav>
-      <div className="live-indicator">OFFICIAL TOURNAMENT EXPERIENCE</div>
+      <div className="topbar-actions"><span className="live-indicator">OFFICIAL TOURNAMENT EXPERIENCE</span><button type="button" className="theme-quick-toggle" onClick={toggleTheme} aria-label={resolvedTheme === "dark" ? "Switch to light mode" : "Switch to dark mode"} title={resolvedTheme === "dark" ? "Light mode" : "Dark mode"}>{resolvedTheme === "dark" ? "☀" : "☾"}</button></div>
     </header>
     {children}
     <footer className="site-footer"><span>Gala Luxuria Cup 2027</span><span>GLC27 / Official Tournament</span></footer>
