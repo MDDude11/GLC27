@@ -430,11 +430,13 @@ export async function getFirebaseRegistrationAuditLogs(registrationId) {
   return snapshot.exists() ? (snapshot.val() || {}) : {};
 }
 
-function createPlayerId(applicationId) {
+function applicationSuffix(applicationId) {
   const suffix = String(applicationId || "").split("-").filter(Boolean).at(-1) || "";
   if (!/^[A-Z0-9]{8,20}$/.test(suffix)) throw new Error("A valid Application ID is required before issuing a Player ID.");
-  return `GLC27-PLY-${suffix}`;
+  return suffix;
 }
+function createPlayerId(applicationId) { return `GLC27-PLY-${applicationSuffix(applicationId)}`; }
+function createTemporaryPlayerId(applicationId) { return `GLC27-TMP-${applicationSuffix(applicationId)}`; }
 
 function createAuditEventId() {
   const random = globalThis.crypto?.randomUUID?.().replace(/-/g, "").slice(0, 8).toUpperCase()
@@ -447,7 +449,7 @@ export async function updateFirebaseRegistrationReview(registrationId, { status,
   if (!/^[A-Z0-9-]{8,80}$/.test(id)) throw new Error("Invalid registration reference.");
   const { auth } = await loadFirebaseAuth();
   if (!isAdminUser(auth.currentUser)) throw new Error("Administrator sign-in is required to update registrations.");
-  if (!["pending", "approved", "rejected", "changes_requested"].includes(status)) throw new Error("Invalid registration status.");
+  if (!["pending", "approved", "accepted", "rejected", "changes_requested"].includes(status)) throw new Error("Invalid registration status.");
   if (String(adminNotes).length > 1000) throw new Error("Admin notes must be 1,000 characters or fewer.");
   await prepareRegistrationSecurity();
   const { database, ref, get, update } = await loadFirebase();
@@ -458,9 +460,13 @@ export async function updateFirebaseRegistrationReview(registrationId, { status,
   const applicationId = current.applicationId || `GLC27-APP-${String(id).split("-").filter(Boolean).at(-1) || "LEGACY"}`;
   const previousStatus = current.status || "pending";
   const now = Date.now();
-  const playerId = current.playerId || (status === "approved" ? createPlayerId(applicationId) : "");
+  // Two-step decision: approval issues a temporary ID; acceptance issues the permanent one.
+  // Legacy records approved under v23.9.0 already hold a permanent playerId; keep it.
+  const temporaryPlayerId = current.temporaryPlayerId
+    || (["approved", "accepted"].includes(status) && !current.playerId ? createTemporaryPlayerId(applicationId) : "");
+  const playerId = current.playerId || (status === "accepted" ? createPlayerId(applicationId) : "");
   const eventId = createAuditEventId();
-  const eventAction = status === "approved" ? "approved" : status === "rejected" ? "rejected" : status === "changes_requested" ? "changes_requested" : "reviewed";
+  const eventAction = status === "accepted" ? "accepted" : status === "approved" ? "approved" : status === "rejected" ? "rejected" : status === "changes_requested" ? "changes_requested" : "reviewed";
   const updates = {
     [`${registrationPath(id)}/applicationId`]: applicationId,
     [`${registrationPath(id)}/status`]: status,
@@ -471,6 +477,7 @@ export async function updateFirebaseRegistrationReview(registrationId, { status,
       eventId,
       applicationId,
       playerId: playerId || current.playerId || "",
+      temporaryPlayerId: temporaryPlayerId || current.temporaryPlayerId || "",
       action: eventAction,
       fromStatus: previousStatus,
       toStatus: status,
@@ -479,6 +486,7 @@ export async function updateFirebaseRegistrationReview(registrationId, { status,
       adminNotes: String(adminNotes).trim()
     }
   };
+  if (temporaryPlayerId) updates[`${registrationPath(id)}/temporaryPlayerId`] = temporaryPlayerId;
   if (playerId) {
     updates[`${registrationPath(id)}/playerId`] = playerId;
     if (!current.playerId) {
@@ -494,7 +502,7 @@ export async function updateFirebaseRegistrationReview(registrationId, { status,
     }
   }
   await update(ref(database), updates);
-  return { saved: true, applicationId, playerId: playerId || current.playerId || "" };
+  return { saved: true, applicationId, temporaryPlayerId: temporaryPlayerId || current.temporaryPlayerId || "", playerId: playerId || current.playerId || "" };
 }
 
 const NOTIFICATIONS_ROOT = "notifications";

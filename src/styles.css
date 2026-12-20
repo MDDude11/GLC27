@@ -3817,3 +3817,89 @@ html[data-theme="light"] .registration-status-pill.status-pending { color:#80530
 html[data-theme="light"] .registration-status-pill.status-approved { color:#126b3d; }
 html[data-theme="light"] .registration-status-pill.status-rejected { color:#a32c2c; }
 html[data-theme="light"] .registration-status-pill.status-changes_requested { color:#205f96; }
+
+/* v23.9.1 — Registration dashboard integrated with the organiser workspace:
+   comic-panel borders/shadows and site tokens, calmer surfaces, readable type. */
+.registration-dashboard { border:3px solid var(--line); border-radius:0; background:var(--surface); box-shadow:9px 10px 0 var(--line); padding:clamp(18px,3vw,30px); font-size:15px; line-height:1.55; }
+.registration-dashboard-header p { font-size:15px; color:var(--text-muted); }
+.registration-eyebrow { font-size:12px; letter-spacing:.16em; }
+.registration-live-indicator { font-size:13px; }
+.registration-dashboard-tabs { gap:8px; }
+.registration-dashboard-tabs button { padding:11px 16px; border:2px solid var(--line-soft); border-radius:0; font-size:14px; font-weight:800; }
+.registration-dashboard-tabs button.active { border-color:var(--line); box-shadow:4px 4px 0 var(--line); }
+.registration-dashboard-tabs button span { font-size:11px; min-width:22px; height:22px; }
+.registration-alert { font-size:14px; padding:13px 16px; border-radius:0; border-width:2px; }
+.registration-metric-grid { grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); }
+.registration-metric,.registration-overview-panel,.registration-app-card,.registration-filter-bar,.registration-review-panel,.registration-table-wrap,.registration-pdf-item { border:2px solid var(--line-soft); border-radius:0; }
+.registration-metric { padding:18px; }
+.registration-metric > span { font-size:13px; }
+.registration-metric strong { font-size:42px; }
+.registration-metric small { font-size:13px; line-height:1.45; }
+.registration-metric.accepted { border-top:4px solid #24945b; }
+.registration-metric.approved { border-top:4px solid #d69a24; }
+.registration-section-heading h3,.registration-workspace-heading h3 { font-size:28px; }
+.registration-workspace-heading h3 small { font-size:13px; }
+.registration-text-button { font-size:13px; }
+.registration-progress-row > div:first-child { font-size:14px; }
+.registration-progress-track .bar-accepted { background:#24945b; }
+.registration-progress-track .bar-approved { background:#d69a24; }
+.registration-recent-row { padding:14px 0; }
+.registration-recent-row b { font-size:15px; }
+.registration-recent-row small { font-size:13px; }
+.registration-filter-bar label,.registration-review-grid label { font-size:12px; }
+.registration-filter-bar input,.registration-filter-bar select,.registration-review-grid select,.registration-review-grid textarea { min-height:48px; padding:12px 13px; border:2px solid var(--line-soft); border-radius:0; font-size:15px; }
+.registration-app-name { font-size:24px; }
+.registration-app-subline { font-size:13px; line-height:1.5; }
+.registration-expand-hint { font-size:12px; }
+.registration-status-pill { padding:6px 11px; font-size:12px; }
+.registration-status-pill.status-accepted { color:#17804b; background:rgba(36,148,91,.14); }
+.registration-status-pill.status-approved { color:#a86f0b; background:rgba(214,154,36,.15); }
+html:not([data-theme="light"]) .registration-status-pill.status-accepted { color:#a6efc2; }
+html:not([data-theme="light"]) .registration-status-pill.status-approved { color:#ffe09a; }
+html[data-theme="light"] .registration-status-pill.status-accepted { color:#126b3d; }
+html[data-theme="light"] .registration-status-pill.status-approved { color:#805300; }
+.registration-id-chip { border-radius:0; padding:12px; }
+.registration-id-chip > span { font-size:11px; }
+.registration-id-chip code { font-size:14px; }
+.registration-id-chip button { font-size:12px; padding:7px 10px; border-radius:0; }
+.registration-id-chip.temporary { border-left:4px solid #d69a24; }
+.registration-detail-section h4,.registration-review-heading h4 { font-size:22px; }
+.registration-fact { padding:12px 0; }
+.registration-fact span { font-size:12px; letter-spacing:.06em; text-transform:uppercase; }
+.registration-fact b { font-size:15px; }
+.registration-pdf-strip b,.registration-contact-strip b { font-size:15px; }
+.registration-pdf-strip code { font-size:11px; }
+.registration-contact-strip { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:14px; padding:16px 0; border-top:1px solid var(--rd-border); }
+.registration-contact-strip > div:first-child { display:grid; gap:5px; }
+.registration-contact-strip small { color:var(--rd-muted); font-size:13px; overflow-wrap:anywhere; }
+.registration-button { min-height:46px; padding:11px 16px; border:2px solid var(--line); border-radius:0; font-size:14px; box-shadow:4px 4px 0 var(--line); text-decoration:none; }
+.registration-button:hover:not(:disabled) { transform:translateY(-1px); box-shadow:5px 6px 0 var(--line); }
+.registration-button:disabled { cursor:not-allowed; box-shadow:none; }
+.registration-button.approve { background:#b97d10; color:#fff; }
+.registration-button.accept { background:#176d43; color:#fff; font-size:15px; padding:12px 20px; }
+.registration-button.contact { background:var(--paper-light); color:var(--ink); }
+.registration-button.contact.whatsapp { background:#1e7d46; color:#fff; }
+.registration-review-meta,.registration-review-footnote { font-size:13px; }
+.registration-helper { font-size:14px; }
+.registration-empty { font-size:15px; border-radius:0; }
+.registration-pagination { font-size:13px; }
+.registration-pagination button { font-size:13px; padding:10px 13px; border-radius:0; }
+.registration-table th { font-size:11px; padding:13px; }
+.registration-table td { font-size:14px; padding:14px 13px; }
+.registration-table td small { font-size:12px; }
+.registration-table td code { font-size:13px; }
+.registration-pdf-info b { font-size:15px; }
+.registration-pdf-info span,.registration-pdf-info small { font-size:13px; }
+.registration-audit-top b { font-size:15px; }
+.registration-audit-top time,.registration-audit-event small { font-size:13px; }
+.registration-audit-event p { font-size:13px; }
+.registration-audit-event blockquote { font-size:14px; }
+.registration-audit-dot.action-accepted { background:#24945b; }
+.registration-audit-dot.action-approved { background:#d69a24; }
+.registration-pdf-modal-panel header b { font-size:15px; }
+@media (max-width:640px) {
+  .registration-dashboard { padding:16px; box-shadow:5px 6px 0 var(--line); }
+  .registration-dashboard-tabs button { font-size:13px; padding:10px 12px; }
+  .registration-contact-strip .registration-action-row { width:100%; }
+  .registration-contact-strip .registration-button { flex:1 1 42%; }
+}

@@ -11,14 +11,15 @@ import { getVerifiedRegistrationPdf, downloadPdfBytes, registrationPdfFilename }
 
 const STATUS_OPTIONS = [
   ["pending", "Pending review"],
-  ["approved", "Approved"],
-  ["rejected", "Rejected"],
-  ["changes_requested", "Changes requested"]
+  ["approved", "Approved — temporary ID"],
+  ["accepted", "Accepted — permanent ID"],
+  ["changes_requested", "Changes requested"],
+  ["rejected", "Rejected"]
 ];
 const TABS = [
   ["overview", "Overview"],
   ["applications", "Applications"],
-  ["approved", "Approved players"],
+  ["accepted", "Accepted players"],
   ["pdfs", "PDF archive"],
   ["audit", "Audit trail"]
 ];
@@ -60,6 +61,41 @@ function getApplicationId(record) {
   const suffix = String(record.id || "").split("-").filter(Boolean).at(-1) || "LEGACY";
   return `GLC27-APP-${suffix}`;
 }
+function getTemporaryPlayerId(record) {
+  if (record.temporaryPlayerId) return record.temporaryPlayerId;
+  if (record.status === "approved" && !record.playerId) return `GLC27-TMP-${getApplicationId(record).split("-").at(-1)}`;
+  return "";
+}
+function phoneDigits(value) { return String(value || "").replace(/[^\d+]/g, ""); }
+function contactLinks(record) {
+  const answers = record.answers || {};
+  const name = record.playerName || answers.name || "player";
+  const firstName = String(name).split(" ")[0];
+  const email = record.playerEmail || answers.email || "";
+  const phone = answers.personalPhone || "";
+  const guardianPhone = answers.guardianPhone || "";
+  const appId = getApplicationId(record);
+  const tempId = getTemporaryPlayerId(record);
+  const subject = `GLC27 registration — please confirm your details (${appId})`;
+  const body = [
+    `Hi ${firstName},`,
+    "",
+    "Your GLC27 registration has been approved" + (tempId ? ` and your temporary Player ID is ${tempId}.` : "."),
+    "Before we accept it and issue your permanent Player ID, please confirm your details are correct, or tell us anything that needs changing.",
+    "",
+    `Application ID: ${appId}`,
+    record.registrationNumber ? `Registration number: ${record.registrationNumber}` : "",
+    "",
+    "Thanks,",
+    "GLC27 organisers"
+  ].filter(Boolean).join("\n");
+  return {
+    email, phone, guardianPhone,
+    mailto: email ? `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}` : "",
+    whatsapp: phoneDigits(phone) ? `https://wa.me/${phoneDigits(phone).replace(/^\+/, "")}?text=${encodeURIComponent(body)}` : "",
+    guardianWhatsapp: phoneDigits(guardianPhone) ? `https://wa.me/${phoneDigits(guardianPhone).replace(/^\+/, "")}?text=${encodeURIComponent(body)}` : ""
+  };
+}
 function statusLabel(status) {
   return STATUS_OPTIONS.find(([value]) => value === (status || "pending"))?.[1] || status || "Pending review";
 }
@@ -68,9 +104,9 @@ function csvCell(value) {
   return `"${text.replace(/"/g, '""')}"`;
 }
 function exportCsv(rows) {
-  const headers = ["Application ID", "Player ID", "Registration number", "Application reference", "Player name", "Email", "Team", "Status", "Submitted at", "Reviewed at", "Reviewed by"];
+  const headers = ["Application ID", "Temporary ID", "Player ID", "Registration number", "Application reference", "Player name", "Email", "Team", "Status", "Submitted at", "Reviewed at", "Reviewed by"];
   const lines = rows.map((record) => [
-    getApplicationId(record), record.playerId || "", record.registrationNumber || "", record.id || "",
+    getApplicationId(record), getTemporaryPlayerId(record), record.playerId || "", record.registrationNumber || "", record.id || "",
     record.playerName || record.answers?.name || "", record.playerEmail || record.answers?.email || "",
     record.answers?.teamName || "", statusLabel(record.status), formatDate(record.submittedAt),
     record.reviewedAt ? formatDate(record.reviewedAt) : "", record.reviewedBy || ""
@@ -137,9 +173,10 @@ export default function RegistrationAdmin() {
     all: rows.length,
     pending: rows.filter((r) => (r.status || "pending") === "pending").length,
     approved: rows.filter((r) => r.status === "approved").length,
+    accepted: rows.filter((r) => r.status === "accepted").length,
     rejected: rows.filter((r) => r.status === "rejected").length,
     changes: rows.filter((r) => r.status === "changes_requested").length,
-    players: rows.filter((r) => r.status === "approved" && r.playerId).length,
+    players: rows.filter((r) => r.playerId).length,
     pdfs: rows.filter((r) => r.pdfSha256 && r.pdfSizeBytes).length
   }), [rows]);
   const filteredRows = useMemo(() => {
@@ -149,7 +186,7 @@ export default function RegistrationAdmin() {
       if (filter !== "all" && currentStatus !== filter) return false;
       const haystack = [
         record.playerName, record.playerEmail, record.id, record.applicationId, getApplicationId(record),
-        record.playerId, record.registrationNumber, record.answers?.teamName, record.answers?.name,
+        record.playerId, record.temporaryPlayerId, getTemporaryPlayerId(record), record.registrationNumber, record.answers?.teamName, record.answers?.name,
         record.answers?.email, currentStatus
       ].join(" ").toLowerCase();
       return !needle || haystack.includes(needle);
@@ -162,7 +199,7 @@ export default function RegistrationAdmin() {
   }, [rows, filter, query, sort]);
   const pageCount = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
   const visibleRows = filteredRows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-  const approvedRows = rows.filter((record) => record.status === "approved" && record.playerId);
+  const acceptedRows = rows.filter((record) => record.status === "accepted" || (record.status === "approved" && record.playerId));
 
   useEffect(() => { setPage(1); }, [filter, query, sort, tab]);
 
@@ -175,6 +212,7 @@ export default function RegistrationAdmin() {
         eventId: `submitted-${record.id}`,
         applicationId: getApplicationId(record),
         playerId: record.playerId || "",
+        temporaryPlayerId: getTemporaryPlayerId(record),
         action: "submitted",
         fromStatus: "",
         toStatus: "pending",
@@ -206,11 +244,19 @@ export default function RegistrationAdmin() {
 
   const saveReview = async (record, patch = {}) => {
     const draft = { ...getDraft(record), ...patch };
+    if (draft.status === "accepted" && !["approved", "accepted"].includes(record.status)) {
+      setError("Approve first and confirm details with the player, then accept to issue the permanent Player ID.");
+      return;
+    }
     setDrafts((current) => ({ ...current, [record.id]: draft }));
     setSavingId(record.id); setStatusMessage(""); setError("");
     try {
       const result = await updateFirebaseRegistrationReview(record.id, draft);
-      setStatusMessage(result?.playerId ? `Review saved. Player ID ${result.playerId} has been issued.` : `Review saved for ${record.playerName || record.id}.`);
+      setStatusMessage(draft.status === "accepted" && result?.playerId
+        ? `Accepted. Permanent Player ID ${result.playerId} has been issued.`
+        : draft.status === "approved" && result?.temporaryPlayerId
+          ? `Approved. Temporary ID ${result.temporaryPlayerId} issued — contact the player to confirm details, then Accept for the permanent ID.`
+          : `Review saved for ${record.playerName || record.id}.`);
       setDrafts((current) => { const next = { ...current }; delete next[record.id]; return next; });
     } catch (saveError) { setError(saveError.message || "The registration review could not be saved."); }
     finally { setSavingId(""); }
@@ -273,7 +319,8 @@ export default function RegistrationAdmin() {
         <div className="registration-app-detail">
           <div className="registration-id-grid">
             {renderId("Application ID", appId, "application")}
-            {renderId("Player ID", record.playerId, "player")}
+            {renderId("Temporary ID", getTemporaryPlayerId(record), "temporary")}
+            {renderId("Permanent Player ID", record.playerId, "player")}
             {renderId("Registration number", record.registrationNumber, "registration")}
             {renderId("Database reference", record.id, "reference")}
           </div>
@@ -283,6 +330,16 @@ export default function RegistrationAdmin() {
               {fields.map(([key, value]) => <div className="registration-fact" key={key}><span>{FIELD_LABELS[key]}</span><b>{displayValue(value)}</b></div>)}
             </div>
           </div>
+          {(() => { const contact = contactLinks(record); return <div className="registration-contact-strip">
+            <div><span className="registration-eyebrow">Contact applicant</span><b>Confirm details before acceptance</b><small>{contact.email || "No email"}{contact.phone ? ` · ${contact.phone}` : ""}{contact.guardianPhone ? ` · Guardian ${contact.guardianPhone}` : ""}</small></div>
+            <div className="registration-action-row">
+              {contact.mailto && <a className="registration-button contact" href={contact.mailto}>Email player</a>}
+              {contact.phone && <a className="registration-button contact" href={`tel:${phoneDigits(contact.phone)}`}>Call player</a>}
+              {contact.whatsapp && <a className="registration-button contact whatsapp" href={contact.whatsapp} target="_blank" rel="noreferrer">WhatsApp player</a>}
+              {contact.guardianPhone && <a className="registration-button contact" href={`tel:${phoneDigits(contact.guardianPhone)}`}>Call guardian</a>}
+              {contact.guardianWhatsapp && <a className="registration-button contact whatsapp" href={contact.guardianWhatsapp} target="_blank" rel="noreferrer">WhatsApp guardian</a>}
+            </div>
+          </div>; })()}
           <div className="registration-pdf-strip">
             <div><span className="registration-eyebrow">Original registration PDF</span><b>{formatBytes(record.pdfSizeBytes)} · SHA-256 verification on access</b><code>{record.pdfSha256 || "Missing SHA-256 fingerprint"}</code></div>
             <div className="registration-action-row">
@@ -298,13 +355,14 @@ export default function RegistrationAdmin() {
             </div>
             <div className="registration-review-actions">
               <div className="registration-quick-actions">
-                <button type="button" className="registration-button approve" disabled={savingId === record.id} onClick={() => void saveReview(record, { status: "approved" })}>Approve + issue Player ID</button>
-                <button type="button" className="registration-button request" disabled={savingId === record.id} onClick={() => void saveReview(record, { status: "changes_requested" })}>Request changes</button>
-                <button type="button" className="registration-button reject" disabled={savingId === record.id} onClick={() => void saveReview(record, { status: "rejected" })}>Reject</button>
+                <button type="button" className="registration-button approve" disabled={savingId === record.id || ["approved", "accepted"].includes(record.status)} onClick={() => void saveReview(record, { status: "approved" })}>Approve + temporary ID</button>
+                <button type="button" className="registration-button accept" disabled={savingId === record.id || record.status !== "approved"} title={record.status === "approved" ? "Issue the permanent Player ID" : "Approve first, confirm details with the player, then accept"} onClick={() => void saveReview(record, { status: "accepted" })}>Accept + permanent ID</button>
+                <button type="button" className="registration-button request" disabled={savingId === record.id || record.status === "accepted"} onClick={() => void saveReview(record, { status: "changes_requested" })}>Request changes</button>
+                <button type="button" className="registration-button reject" disabled={savingId === record.id || record.status === "accepted"} onClick={() => void saveReview(record, { status: "rejected" })}>Reject</button>
               </div>
               <button type="button" className="registration-button primary" disabled={savingId === record.id} onClick={() => void saveReview(record)}>{savingId === record.id ? "Saving…" : "Save review"}</button>
             </div>
-            <p className="registration-review-footnote">{record.reviewedBy ? `Reviewed by ${record.reviewedBy}` : "Review actions are recorded in the audit trail."}{record.playerId ? ` · Permanent Player ID: ${record.playerId}` : " · A Player ID is issued only on first approval."}</p>
+            <p className="registration-review-footnote">{record.reviewedBy ? `Reviewed by ${record.reviewedBy}` : "Review actions are recorded in the audit trail."}{record.playerId ? ` · Permanent Player ID: ${record.playerId}` : getTemporaryPlayerId(record) ? ` · Temporary ID: ${getTemporaryPlayerId(record)} — accept to issue the permanent Player ID.` : " · Approve to issue a temporary ID, then accept for the permanent Player ID."}{record.status !== "approved" && record.status !== "accepted" ? " Accept unlocks after approval." : ""}</p>
           </div>
         </div>
       </details>
@@ -312,7 +370,7 @@ export default function RegistrationAdmin() {
   };
 
   const renderTable = (records, mode = "applications") => <div className="registration-table-wrap"><table className="registration-table">
-    <thead><tr>{mode === "players" ? <><th>Player ID</th><th>Player</th><th>Application ID</th><th>Registration no.</th><th>Approved</th></> : <><th>Application</th><th>Applicant</th><th>Registration no.</th><th>Status</th><th>Submitted</th></>}</tr></thead>
+    <thead><tr>{mode === "players" ? <><th>Player ID</th><th>Player</th><th>Application ID</th><th>Registration no.</th><th>Accepted</th></> : <><th>Application</th><th>Applicant</th><th>Registration no.</th><th>Status</th><th>Submitted</th></>}</tr></thead>
     <tbody>{records.map((record) => <tr key={record.id}>
       {mode === "players" ? <><td><code>{record.playerId}</code></td><td><b>{record.playerName || record.answers?.name || "Unnamed"}</b><small>{record.playerEmail || record.answers?.email}</small></td><td><code>{getApplicationId(record)}</code></td><td><code>{record.registrationNumber || "—"}</code></td><td>{formatDate(record.reviewedAt)}</td></> : <><td><code>{getApplicationId(record)}</code><small>{record.id}</small></td><td><b>{record.playerName || record.answers?.name || "Unnamed"}</b><small>{record.playerEmail || record.answers?.email}</small></td><td><code>{record.registrationNumber || "—"}</code></td><td><span className={`registration-status-pill status-${record.status || "pending"}`}>{statusLabel(record.status)}</span></td><td>{formatDate(record.submittedAt)}</td></>}
     </tr>)}</tbody>
@@ -333,7 +391,8 @@ export default function RegistrationAdmin() {
       <div className="registration-metric-grid">
         <div className="registration-metric"><span>Total applications</span><strong>{counts.all}</strong><small>All submitted records</small></div>
         <div className="registration-metric pending"><span>Pending review</span><strong>{counts.pending}</strong><small>Require organiser action</small></div>
-        <div className="registration-metric approved"><span>Approved</span><strong>{counts.approved}</strong><small>{counts.players} Player IDs issued</small></div>
+        <div className="registration-metric approved"><span>Approved — temporary ID</span><strong>{counts.approved}</strong><small>Awaiting confirmation + acceptance</small></div>
+        <div className="registration-metric accepted"><span>Accepted players</span><strong>{counts.accepted}</strong><small>{counts.players} permanent Player IDs issued</small></div>
         <div className="registration-metric"><span>PDF archive</span><strong>{counts.pdfs}</strong><small>Original files recorded</small></div>
       </div>
       <div className="registration-overview-grid">
@@ -352,10 +411,10 @@ export default function RegistrationAdmin() {
       {loading && !rows.length ? <p className="registration-empty">Loading applications…</p> : !filteredRows.length ? <p className="registration-empty">{rows.length ? "No applications match the current filters." : "No applications have been submitted yet."}</p> : <><div className="registration-application-list">{visibleRows.map(renderCard)}</div><div className="registration-pagination"><span>Showing {Math.min((page - 1) * PAGE_SIZE + 1, filteredRows.length)}–{Math.min(page * PAGE_SIZE, filteredRows.length)} of {filteredRows.length}</span><div><button type="button" onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={page <= 1}>Previous</button><b>{page} / {pageCount}</b><button type="button" onClick={() => setPage((value) => Math.min(pageCount, value + 1))} disabled={page >= pageCount}>Next</button></div></div></>}
     </>}
 
-    {tab === "approved" && <>
-      <div className="registration-workspace-heading"><div><span className="registration-eyebrow">PLAYER DIRECTORY</span><h3>Approved players <small>{approvedRows.length} players</small></h3></div><button type="button" className="registration-button secondary" onClick={() => exportCsv(approvedRows)} disabled={!approvedRows.length}>Export directory</button></div>
-      <p className="registration-helper">A permanent Player ID is issued only when an application is first approved. Re-reviewing an application does not replace an existing Player ID.</p>
-      {approvedRows.length ? renderTable(approvedRows, "players") : <p className="registration-empty">No approved players have been issued Player IDs yet.</p>}
+    {tab === "accepted" && <>
+      <div className="registration-workspace-heading"><div><span className="registration-eyebrow">PLAYER DIRECTORY</span><h3>Accepted players <small>{acceptedRows.length} players</small></h3></div><button type="button" className="registration-button secondary" onClick={() => exportCsv(acceptedRows)} disabled={!acceptedRows.length}>Export directory</button></div>
+      <p className="registration-helper">Approval issues a temporary ID while details are confirmed with the player. Acceptance issues the permanent Player ID. IDs are never replaced when a record is re-reviewed.</p>
+      {acceptedRows.length ? renderTable(acceptedRows, "players") : <p className="registration-empty">No players have been accepted with a permanent Player ID yet.</p>}
     </>}
 
     {tab === "pdfs" && <>
@@ -368,7 +427,7 @@ export default function RegistrationAdmin() {
     {tab === "audit" && <>
       <div className="registration-workspace-heading"><div><span className="registration-eyebrow">ADMINISTRATIVE RECORD</span><h3>Audit trail <small>{auditEvents.length} events</small></h3></div></div>
       <p className="registration-helper">Submission events are derived from immutable submission metadata. Review decisions, status changes and organiser notes are recorded separately in Firebase.</p>
-      {auditLoading ? <p className="registration-empty">Loading audit history…</p> : !auditEvents.length ? <p className="registration-empty">No audit events are available.</p> : <div className="registration-audit-list">{auditEvents.map((event) => <article className="registration-audit-event" key={event.eventId || `${event.timestamp}-${event.applicationId}`}><span className={`registration-audit-dot action-${event.action || "reviewed"}`} /><div><div className="registration-audit-top"><b>{event.action === "submitted" ? "Application submitted" : event.action === "approved" ? "Application approved" : event.action === "rejected" ? "Application rejected" : event.action === "changes_requested" ? "Changes requested" : "Review updated"}</b><time>{formatDate(event.timestamp)}</time></div><p><code>{event.applicationId || "Application ID unavailable"}</code>{event.playerId ? ` · ${event.playerId}` : ""}</p><small>{event.actor || "Organiser"}{event.fromStatus ? ` · ${statusLabel(event.fromStatus)} → ${statusLabel(event.toStatus)}` : event.toStatus ? ` · ${statusLabel(event.toStatus)}` : ""}</small>{event.adminNotes && <blockquote>{event.adminNotes}</blockquote>}</div></article>)}</div>}
+      {auditLoading ? <p className="registration-empty">Loading audit history…</p> : !auditEvents.length ? <p className="registration-empty">No audit events are available.</p> : <div className="registration-audit-list">{auditEvents.map((event) => <article className="registration-audit-event" key={event.eventId || `${event.timestamp}-${event.applicationId}`}><span className={`registration-audit-dot action-${event.action || "reviewed"}`} /><div><div className="registration-audit-top"><b>{event.action === "submitted" ? "Application submitted" : event.action === "accepted" ? "Application accepted — permanent ID issued" : event.action === "approved" ? "Application approved — temporary ID issued" : event.action === "rejected" ? "Application rejected" : event.action === "changes_requested" ? "Changes requested" : "Review updated"}</b><time>{formatDate(event.timestamp)}</time></div><p><code>{event.applicationId || "Application ID unavailable"}</code>{event.temporaryPlayerId ? ` · ${event.temporaryPlayerId}` : ""}{event.playerId ? ` · ${event.playerId}` : ""}</p><small>{event.actor || "Organiser"}{event.fromStatus ? ` · ${statusLabel(event.fromStatus)} → ${statusLabel(event.toStatus)}` : event.toStatus ? ` · ${statusLabel(event.toStatus)}` : ""}</small>{event.adminNotes && <blockquote>{event.adminNotes}</blockquote>}</div></article>)}</div>}
     </>}
 
     {preview && <div className="registration-pdf-modal" role="dialog" aria-modal="true" aria-label={`PDF preview for ${preview.name}`} onMouseDown={(event) => { if (event.target === event.currentTarget) closePreview(); }}><div className="registration-pdf-modal-panel"><header><div><span className="registration-eyebrow">VERIFIED ORIGINAL DOCUMENT</span><b>{preview.name}</b></div><button type="button" className="registration-button secondary" onClick={closePreview}>Close ×</button></header><iframe src={preview.url} title={`Registration PDF for ${preview.name}`} /></div></div>}
