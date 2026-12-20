@@ -291,3 +291,12 @@ The build previously labelled v21 was formally treated as v20.
 - Registration dashboard restyled into the organiser workspace design language (comic panels, hard shadows, site accent tokens) with larger, higher-contrast text throughout.
 - Database rules: additive only (`accepted` status/audit action, `temporaryPlayerId` validation); deployable before the site. Firebase stays on the free Spark plan.
 - Refreshed the service-worker cache identifier for v23.9.1.
+
+## v23.9.2 — Site-wide polish
+
+- Theme mode is now Dark / Light / System (follows the device, live-updates if the device theme changes), chosen in Settings and persisted on-device; a ☀/☾ quick toggle sits in the top bar on every page. Boot scripts resolve System before first paint, so no theme flash.
+- Contrast pass: per-accent readable ink (white on Cobalt/Scarlet), accent colours used as fills rather than text in light mode, stronger muted text in both themes, `color-scheme` set so native controls/scrollbars match, focus ring visible in both themes.
+- Comic motion: panels and cards rise/pop in with a stagger, hero cricket ball and burst sticker bob gently, cards lift on hover (fine pointers), press feedback on touch, tab content fades in. All transform/opacity only; fully disabled by Reduce Motion, Fast App and the device reduced-motion setting.
+- Phone pass: nav scrolls horizontally instead of wrapping/clipping, 44px+ tap targets everywhere, 16px inputs (no iOS focus zoom), sticky registration submit bar, tables scroll inside their panels, single-column grids and safe-area padding at small widths.
+- Readability floor: body text 16px, kickers/labels no longer below 11px, consistent panel/button/pill treatment across home, hub, registration, settings, scorer, viewer and about.
+- No backend or paid services added; Firebase remains on the free Spark plan. Refreshed the service-worker cache identifier for v23.9.2.

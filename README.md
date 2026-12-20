@@ -247,7 +247,7 @@ GitHub Pages can serve the Vite build output from `dist`; Firebase Hosting uses 
 - Refined the About page so `THE DRAFTS` is the section kicker and `The official player evaluation point` is the main heading, matching the hierarchy of `The Official Tournament`.
 - Added a deterministic project lint gate backed by the TypeScript parser and wired it ahead of the production build in GitHub Actions. This release does not claim third-party ESLint coverage because the environment cannot install new registry packages during offline validation.
 
-## Registration Control Room v23.9.1
+## Registration Control Room v23.9.2
 
 The organiser registration workspace includes Overview, Applications, Accepted Players, PDF Archive and Audit Trail sections. It supports Application ID / temporary ID / Player ID / registration-number search, review decisions, internal notes, CSV exports, verified PDF preview/download and administrative review history.
 
