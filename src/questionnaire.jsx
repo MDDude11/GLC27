@@ -58,7 +58,7 @@ function SectionHeading({ id, number, kicker, title, description, mark }) {
     <div className="registration-section-heading-copy">
       <span className="registration-section-kicker">{number} / {kicker}</span>
       <h2 id={id}>{title}</h2>
-      <p>{description}</p>
+      <p className="registration-section-subtitle">{description}</p>
     </div>
     <span className="registration-section-mark" aria-hidden="true">{mark}</span>
   </header>;

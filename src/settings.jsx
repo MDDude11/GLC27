@@ -58,7 +58,7 @@ export default function SettingsPage() {
       <section className="settings-grid">
         <article className="comic-panel paper-panel settings-card">
           <span className="panel-kicker">APPEARANCE</span>
-          <ComicTitle as="h2">Theme</ComicTitle>
+          <ComicTitle as="h2" className="settings-card-title">Theme</ComicTitle>
           <p>Choose the light or dark presentation for the website, or follow your device automatically.</p>
           <div className="theme-mode-options" role="group" aria-label="Theme mode">
             {[["dark", "☾ Dark"], ["light", "☀ Light"], ["system", "◐ System"]].map(([mode, label]) => (
@@ -100,7 +100,7 @@ export default function SettingsPage() {
 
         <article className="comic-panel paper-panel settings-card">
           <span className="panel-kicker">TEXT SIZE</span>
-          <ComicTitle as="h2">Text size</ComicTitle>
+          <ComicTitle as="h2" className="settings-card-title">Text size</ComicTitle>
           <p>Scale site text smoothly for easier reading. There are no preset size steps.</p>
           <label className="text-size-control">
             <span className="text-size-range-label"><b>Smaller</b><b>{Math.round((Number(settings.textSize) || 1) * 100)}%</b><b>Larger</b></span>
@@ -111,7 +111,7 @@ export default function SettingsPage() {
 
         <article className="comic-panel paper-panel settings-card">
           <span className="panel-kicker">LAYOUT</span>
-          <ComicTitle as="h2">Compact mode</ComicTitle>
+          <ComicTitle as="h2" className="settings-card-title">Compact mode</ComicTitle>
           <p>Tighten panel padding and spacing to fit more on screen at once.</p>
           <Toggle label={settings.compactMode ? "Compact mode on" : "Compact mode off"} checked={settings.compactMode} onChange={(v) => updateSetting("compactMode", v)} />
           <small className="settings-footnote">Handy on smaller laptop screens.</small>
@@ -119,7 +119,7 @@ export default function SettingsPage() {
 
         <article className="comic-panel paper-panel settings-card">
           <span className="panel-kicker">MOTION</span>
-          <ComicTitle as="h2">Reduce motion</ComicTitle>
+          <ComicTitle as="h2" className="settings-card-title">Reduce motion</ComicTitle>
           <p>Turn off the pow-burst effects, morph animations, and page transitions.</p>
           <Toggle label={settings.reduceMotion ? "Reduce motion on" : "Reduce motion off"} checked={settings.reduceMotion} onChange={(v) => updateSetting("reduceMotion", v)} />
           <small className="settings-footnote">Also honours your device's reduced-motion setting automatically.</small>
@@ -127,7 +127,7 @@ export default function SettingsPage() {
 
         <article className="comic-panel paper-panel settings-card">
           <span className="panel-kicker">FEEDBACK</span>
-          <ComicTitle as="h2">Sound effects</ComicTitle>
+          <ComicTitle as="h2" className="settings-card-title">Sound effects</ComicTitle>
           <p>Play a short comic-style click cue when you use the interface.</p>
           <Toggle label={settings.soundEffects ? "Sound effects on" : "Sound effects off"} checked={settings.soundEffects} onChange={(v) => updateSetting("soundEffects", v)} />
           <small className="settings-footnote">Muted automatically if your device is on silent.</small>
@@ -135,7 +135,7 @@ export default function SettingsPage() {
 
         <article className="comic-panel paper-panel settings-card">
           <span className="panel-kicker">MOBILE ONLY</span>
-          <ComicTitle as="h2">Click vibration</ComicTitle>
+          <ComicTitle as="h2" className="settings-card-title">Click vibration</ComicTitle>
           <p>Add a tiny haptic buzz when tapping buttons and scoring controls.</p>
           <Toggle label={settings.clickVibration ? "Vibration on" : "Vibration off"} checked={settings.clickVibration} onChange={(v) => updateSetting("clickVibration", v)} />
           <small className="settings-footnote">{supportsVibration ? "Supported on this device." : "Your current device or browser doesn't support vibration."}</small>

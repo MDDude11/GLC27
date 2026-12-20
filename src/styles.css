@@ -596,7 +596,7 @@ select option { background:var(--paper-light); color:var(--ink); font-family:"DM
 .settings-card { min-height:300px; }
 .settings-card p, .about-stack p { line-height:1.6; }
 .theme-color-picker { margin-top:24px; padding-top:18px; border-top:2px solid var(--line-soft); }
-.theme-color-heading { display:flex; justify-content:space-between; gap:12px; align-items:baseline; margin-bottom:11px; font-family:"Barlow Condensed"; font-size:calc(11px * var(--text-scale)); font-weight:900; letter-spacing:.08em; text-transform:uppercase; }
+.theme-color-heading { color:var(--text); display:flex; justify-content:space-between; gap:12px; align-items:baseline; margin-bottom:11px; font-family:"Barlow Condensed"; font-size:calc(11px * var(--text-scale)); font-weight:900; letter-spacing:.08em; text-transform:uppercase; }
 .theme-color-heading b { color:var(--text-muted); font-weight:900; }
 .theme-color-options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
 .theme-swatch { min-width:0; display:flex; align-items:center; gap:8px; padding:9px 8px; border:2px solid var(--line); background:var(--paper-light); color:var(--ink); box-shadow:3px 4px 0 var(--line); font-family:"Barlow Condensed"; font-size:calc(10px * var(--text-scale)); font-weight:900; letter-spacing:.06em; text-transform:uppercase; transition:transform .13s ease, box-shadow .13s ease, background .13s ease, border-color .13s ease; }
@@ -1236,11 +1236,13 @@ html:not([data-theme="light"]) .modal-shell.paper-panel select {
 html:not([data-theme="light"]) .comic-title,
 html:not([data-theme="light"]) .paper-panel .comic-title,
 html:not([data-theme="light"]) .dark-panel .comic-title {
-  color: var(--text) !important;
-  text-shadow: 2px 2px 0 rgba(0,0,0,.65);
+  /* v23.9.4: title sits on the accent marker plaque in both themes,
+     so dark ink — never the theme text colour (was white-on-lemon). */
+  color: #17140f !important;
+  text-shadow: none !important;
 }
 html:not([data-theme="light"]) .paper-panel,
-html:not([data-theme="light"]) .paper-panel p,
+html:not([data-theme="light"]) .paper-panel p:not(.registration-section-subtitle),
 html:not([data-theme="light"]) .paper-panel label,
 html:not([data-theme="light"]) .paper-panel h3,
 html:not([data-theme="light"]) .paper-panel h4,
@@ -1699,9 +1701,9 @@ dt, dd, legend, .panel-kicker, .eyebrow, .admin-status, .admin-match-item,
 /* Comic display headings use one controlled treatment in both themes. */
 .comic-title,
 .comic-title * {
-  color: var(--text) !important;
+  color: #17140f !important;
   text-shadow: none !important;
-  -webkit-text-stroke: 1px var(--line) !important;
+  -webkit-text-stroke: 0 !important;
   paint-order: stroke fill;
 }
 .comic-title::before {
@@ -1716,7 +1718,7 @@ html[data-theme="light"] .comic-title * {
 }
 html:not([data-theme="light"]) .comic-title,
 html:not([data-theme="light"]) .comic-title * {
-  color: var(--text) !important;
+  color: #17140f !important;
 }
 
 /* Form typography: readable at normal desktop scale, still compact enough for
@@ -2907,7 +2909,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline:3px 
 .registration-section-heading-copy { position:relative; z-index:1; min-width:0; }
 .registration-section-kicker { font-family:"Barlow Condensed"; font-size:10px; font-weight:900; letter-spacing:.16em; }
 .registration-section-heading h2 { margin:5px 0 4px; font-family:"Bangers"; font-size:clamp(26px,3.8vw,39px); font-weight:400; line-height:1; letter-spacing:.025em; }
-.registration-section-heading p { max-width:640px; margin:0; color:#352e25; font-size:11px; line-height:1.45; }
+.registration-section-heading p.registration-section-subtitle { max-width:640px; margin:0; color:#352e25; font-size:12px; line-height:1.45; }
 .registration-section-mark { position:relative; z-index:1; display:grid; place-items:center; flex:0 0 auto; width:61px; height:61px; border:3px solid var(--line); background:var(--paper-light); color:var(--ink); box-shadow:4px 4px 0 var(--line); font-family:"Bangers"; font-size:23px; transform:rotate(4deg); }
 .registration-field-grid { display:grid; gap:17px 18px; }
 .registration-field-grid.two-columns { grid-template-columns:repeat(2,minmax(0,1fr)); }
@@ -3067,7 +3069,7 @@ html[data-theme="light"] .registration-consent-card em, html[data-theme="light"]
   text-shadow:none !important;
 }
 .registration-section-heading { background:var(--section-tone) !important; }
-.registration-section-heading p { color:#352e25 !important; }
+.registration-section-heading p.registration-section-subtitle { color:#352e25 !important; }
 .registration-section-mark { background:#fffdf5 !important; color:#17140f !important; }
 .registration-field-label { color:#17140f !important; }
 .registration-field-help { color:#51483e !important; }
@@ -4144,12 +4146,12 @@ html:not([data-theme="light"]) .comic-title, html:not([data-theme="light"]) .com
 .registration-hero-copy .comic-title, .registration-success .comic-title { background: #fffdf5 !important; }
 
 /* Section headers on pastel tones: ink heading, soft-ink subtitle */
-.registration-page .registration-section-heading,
-.registration-page .registration-section-heading *,
-.registration-section-heading-copy, .registration-section-heading-copy * {
-  color: var(--on-pastel) !important; text-shadow: none !important;
+body .registration-page .registration-section-heading,
+body .registration-page .registration-section-heading *,
+body .registration-section-heading-copy, body .registration-section-heading-copy * {
+  color: #17140f !important; text-shadow: none !important;
 }
-.registration-page .registration-section-heading p { color: var(--on-pastel-soft) !important; }
+body .registration-page .registration-section-heading-copy > p.registration-section-subtitle { color: #352e25 !important; }
 .registration-section-mark { background: #fffdf5 !important; color: #17140f !important; }
 
 /* Progress badge + submit on yellow/accent */
@@ -4164,16 +4166,18 @@ html:not([data-theme="light"]) .comic-title, html:not([data-theme="light"]) .com
 /* Settings: selected mode, swatches, colour label, % bubble */
 .theme-mode-option.selected, .theme-mode-option.selected *,
 .theme-swatch, .theme-swatch *, .theme-swatch.selected, .theme-swatch.selected *,
-.theme-color-heading, .theme-color-heading b,
+.theme-color-heading b,
 .text-size-range-label b:nth-child(2) {
   color: var(--accent-ink) !important; text-shadow: none !important;
 }
 .text-size-range-label b:nth-child(2) { background: #fff8e9 !important; }
 .theme-color-heading b { background: var(--accent); padding: 3px 8px; border: 2px solid var(--line); }
+.theme-color-heading > span { color: var(--text) !important; text-shadow: none !important; }
 
 /* Settings headings: normal tracking/leading, no overlap */
-.settings-card .comic-title, .utility-page .page-heading .comic-title {
-  letter-spacing: -.01em !important; line-height: .98 !important;
+html .settings-card.paper-panel .comic-title.settings-card-title, html .utility-page .page-heading .comic-title {
+  color: #17140f !important;
+  letter-spacing: .01em !important; line-height: 1.02 !important;
 }
 .settings-card .comic-title {
   font-size: clamp(calc(34px * var(--text-scale)), calc(4vw * var(--text-scale)), calc(48px * var(--text-scale))) !important;
