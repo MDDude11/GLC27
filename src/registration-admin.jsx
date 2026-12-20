@@ -5,6 +5,7 @@ import {
   getFirebaseRegistrationPdf,
   listFirebaseRegistrations,
   subscribeFirebaseRegistrations,
+  syncRegistrationIndexes,
   updateFirebaseRegistrationReview
 } from "./firebase.js";
 import { getVerifiedRegistrationPdf, downloadPdfBytes, registrationPdfFilename } from "./registration-pdf.js";
@@ -21,7 +22,8 @@ const TABS = [
   ["applications", "Applications"],
   ["accepted", "Accepted players"],
   ["pdfs", "PDF archive"],
-  ["audit", "Audit trail"]
+  ["audit", "Audit trail"],
+  ["notes", "Organiser notes"]
 ];
 const PAGE_SIZE = 10;
 
@@ -76,21 +78,23 @@ function contactLinks(record) {
   const guardianPhone = answers.guardianPhone || "";
   const appId = getApplicationId(record);
   const tempId = getTemporaryPlayerId(record);
-  const subject = `GLC27 registration — please confirm your details (${appId})`;
-  const body = [
-    `Hi ${firstName},`,
-    "",
-    "Your GLC27 registration has been approved" + (tempId ? ` and your temporary Player ID is ${tempId}.` : "."),
-    "Before we accept it and issue your permanent Player ID, please confirm your details are correct, or tell us anything that needs changing.",
-    "",
-    `Application ID: ${appId}`,
-    record.registrationNumber ? `Registration number: ${record.registrationNumber}` : "",
-    "",
-    "Thanks,",
-    "GLC27 organisers"
-  ].filter(Boolean).join("\n");
+  const status = record.status || "pending";
+  let subject, body;
+  if (status === "accepted") {
+    subject = `You're in — GLC27 Player ID ${record.playerId || ""}`.trim();
+    body = [`Hi ${firstName},`, "", `You're accepted for GLC27. Your permanent Player ID is ${record.playerId || ""}.`, "Keep it safe. Team news comes later.", "", `Application ID: ${appId}`, "", "See you out there,", "GLC27 organisers"].join("\n");
+  } else if (status === "changes_requested") {
+    subject = `GLC27 registration — one thing to fix (${appId})`;
+    body = [`Hi ${firstName},`, "", "Quick fix needed on your GLC27 registration:", "[write what needs changing here]", "", `Application ID: ${appId}`, "", "Thanks,", "GLC27 organisers"].join("\n");
+  } else if (status === "rejected") {
+    subject = `GLC27 registration update (${appId})`;
+    body = [`Hi ${firstName},`, "", "Thanks for registering for GLC27. We could not fit you in this time.", "", "GLC27 organisers"].join("\n");
+  } else {
+    subject = `GLC27 registration — please confirm your details (${appId})`;
+    body = [`Hi ${firstName},`, "", "Your GLC27 registration is approved" + (tempId ? ` and your temporary ID is ${tempId}.` : "."), "Confirm your details are right, or tell us what needs changing. Then we accept it and issue your permanent Player ID.", "", `Application ID: ${appId}`, record.registrationNumber ? `Registration number: ${record.registrationNumber}` : "", "", "Thanks,", "GLC27 organisers"].filter(Boolean).join("\n");
+  }
   return {
-    email, phone, guardianPhone,
+    email, phone, guardianPhone, message: body,
     mailto: email ? `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}` : "",
     whatsapp: phoneDigits(phone) ? `https://wa.me/${phoneDigits(phone).replace(/^\+/, "")}?text=${encodeURIComponent(body)}` : "",
     guardianWhatsapp: phoneDigits(guardianPhone) ? `https://wa.me/${phoneDigits(guardianPhone).replace(/^\+/, "")}?text=${encodeURIComponent(body)}` : ""
@@ -136,6 +140,8 @@ export default function RegistrationAdmin() {
   const [preview, setPreview] = useState(null);
   const [auditEvents, setAuditEvents] = useState([]);
   const [auditLoading, setAuditLoading] = useState(false);
+  const [lastSeenAt] = useState(() => Number(localStorage.getItem("glc27-admin-last-seen") || 0));
+  const [synced, setSynced] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -167,8 +173,17 @@ export default function RegistrationAdmin() {
   useEffect(() => () => {
     if (preview?.url) URL.revokeObjectURL(preview.url);
   }, [preview]);
+  useEffect(() => {
+    if (!preview) return undefined;
+    const onKey = (event) => { if (event.key === "Escape") closePreview(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [preview]);
 
   const rows = useMemo(() => Object.values(registrations || {}).filter(Boolean).sort((a, b) => Number(b.submittedAt || 0) - Number(a.submittedAt || 0)), [registrations]);
+  const newCount = rows.filter((r) => Number(r.submittedAt || 0) > lastSeenAt && lastSeenAt > 0).length;
+  useEffect(() => { if (rows.length) localStorage.setItem("glc27-admin-last-seen", String(Date.now())); }, [rows.length]);
+  useEffect(() => { if (rows.length && !synced) { setSynced(true); void syncRegistrationIndexes(Object.fromEntries(rows.map((r) => [r.id, r]))).catch(() => {}); } }, [rows, synced]);
   const counts = useMemo(() => ({
     all: rows.length,
     pending: rows.filter((r) => (r.status || "pending") === "pending").length,
@@ -312,7 +327,7 @@ export default function RegistrationAdmin() {
             <span className="registration-app-subline">Submitted {formatDate(record.submittedAt)}</span>
           </div>
           <div className="registration-app-summary-side">
-            <span className={`registration-status-pill status-${record.status || "pending"}`}>{statusLabel(record.status)}</span>
+            <span className={`registration-status-pill status-${record.status || "pending"}`}>{statusLabel(record.status)}</span>{lastSeenAt > 0 && Number(record.submittedAt || 0) > lastSeenAt && <span className="registration-new-badge">NEW</span>}
             <span className="registration-expand-hint">View application +</span>
           </div>
         </summary>
@@ -337,7 +352,7 @@ export default function RegistrationAdmin() {
               {contact.phone && <a className="registration-button contact" href={`tel:${phoneDigits(contact.phone)}`}>Call player</a>}
               {contact.whatsapp && <a className="registration-button contact whatsapp" href={contact.whatsapp} target="_blank" rel="noreferrer">WhatsApp player</a>}
               {contact.guardianPhone && <a className="registration-button contact" href={`tel:${phoneDigits(contact.guardianPhone)}`}>Call guardian</a>}
-              {contact.guardianWhatsapp && <a className="registration-button contact whatsapp" href={contact.guardianWhatsapp} target="_blank" rel="noreferrer">WhatsApp guardian</a>}
+              {contact.guardianWhatsapp && <a className="registration-button contact whatsapp" href={contact.guardianWhatsapp} target="_blank" rel="noreferrer">WhatsApp guardian</a>}<button type="button" className="registration-button contact" onClick={() => void copyText(contact.message, "Message")}>Copy message</button>
             </div>
           </div>; })()}
           <div className="registration-pdf-strip">
@@ -378,12 +393,13 @@ export default function RegistrationAdmin() {
 
   return <section className="registration-dashboard" aria-labelledby="registration-dashboard-title">
     <header className="registration-dashboard-header">
-      <div><span className="registration-eyebrow">GLC27 / PRIVATE ORGANISER SYSTEM</span><div id="registration-dashboard-title"><ComicTitle as="h2">Registration <i>control room.</i></ComicTitle></div><p>Applications, player approvals and verified registration documents in one workspace.</p></div>
+      <div><span className="registration-eyebrow">GLC27 / ORGANISERS</span><div id="registration-dashboard-title"><ComicTitle as="h2">Registrations.</ComicTitle></div><p>Approve, message, accept. That is the job.</p></div>
       <div className="registration-header-actions"><div className="registration-live-indicator"><span /> Live archive</div><button type="button" className="registration-button secondary" onClick={() => void refresh()} disabled={loading}>{loading ? "Refreshing…" : "Refresh data ↻"}</button></div>
     </header>
 
     <nav className="registration-dashboard-tabs" aria-label="Registration dashboard sections">{TABS.map(([value, label]) => <button type="button" key={value} className={tab === value ? "active" : ""} onClick={() => setTab(value)}>{label}{value === "applications" && counts.pending > 0 ? <span>{counts.pending}</span> : null}</button>)}</nav>
 
+    {newCount > 0 && <p className="registration-alert success" role="status">{newCount} new application{newCount === 1 ? "" : "s"} since you last looked.</p>}
     {statusMessage && <p className="registration-alert success" role="status">{statusMessage}</p>}
     {error && <p className="registration-alert error" role="alert">{error}</p>}
 
@@ -429,6 +445,19 @@ export default function RegistrationAdmin() {
       <p className="registration-helper">Submission events are derived from immutable submission metadata. Review decisions, status changes and organiser notes are recorded separately in Firebase.</p>
       {auditLoading ? <p className="registration-empty">Loading audit history…</p> : !auditEvents.length ? <p className="registration-empty">No audit events are available.</p> : <div className="registration-audit-list">{auditEvents.map((event) => <article className="registration-audit-event" key={event.eventId || `${event.timestamp}-${event.applicationId}`}><span className={`registration-audit-dot action-${event.action || "reviewed"}`} /><div><div className="registration-audit-top"><b>{event.action === "submitted" ? "Application submitted" : event.action === "accepted" ? "Application accepted — permanent ID issued" : event.action === "approved" ? "Application approved — temporary ID issued" : event.action === "rejected" ? "Application rejected" : event.action === "changes_requested" ? "Changes requested" : "Review updated"}</b><time>{formatDate(event.timestamp)}</time></div><p><code>{event.applicationId || "Application ID unavailable"}</code>{event.temporaryPlayerId ? ` · ${event.temporaryPlayerId}` : ""}{event.playerId ? ` · ${event.playerId}` : ""}</p><small>{event.actor || "Organiser"}{event.fromStatus ? ` · ${statusLabel(event.fromStatus)} → ${statusLabel(event.toStatus)}` : event.toStatus ? ` · ${statusLabel(event.toStatus)}` : ""}</small>{event.adminNotes && <blockquote>{event.adminNotes}</blockquote>}</div></article>)}</div>}
     </>}
+
+    {tab === "notes" && <section className="organiser-notes">
+      <h3>How this works</h3>
+      <ul>
+        <li><b>Approve</b> gives a temporary ID (GLC27-TMP-…). Message the player, confirm details.</li>
+        <li><b>Accept</b> gives the permanent Player ID (GLC27-PLY-…) and puts them in Accepted players.</li>
+        <li>Players check their own status on the registration page with Application ID + email. One registration per email.</li>
+        <li>Contact buttons open WhatsApp/email with the message ready. Internal notes never go to players.</li>
+        <li>Export CSV before big decisions. PDFs here are the originals, checked by fingerprint.</li>
+        <li>Do not touch Firebase rules or App Check settings without a reason. Enforcement stays off. Site is on the free plan, keep it that way.</li>
+        <li>Current version: v23.9.5.</li>
+      </ul>
+    </section>}
 
     {preview && <div className="registration-pdf-modal" role="dialog" aria-modal="true" aria-label={`PDF preview for ${preview.name}`} onMouseDown={(event) => { if (event.target === event.currentTarget) closePreview(); }}><div className="registration-pdf-modal-panel"><header><div><span className="registration-eyebrow">VERIFIED ORIGINAL DOCUMENT</span><b>{preview.name}</b></div><button type="button" className="registration-button secondary" onClick={closePreview}>Close ×</button></header><iframe src={preview.url} title={`Registration PDF for ${preview.name}`} /></div></div>}
   </section>;

@@ -17,6 +17,7 @@ export default function HomePage() {
   const line = LANDING_LINES[lineIndex];
 
   useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined;
     const timer = window.setTimeout(() => {
       setLineIndex((current) => (current + 1) % LANDING_LINES.length);
     }, line.duration);
@@ -39,7 +40,7 @@ export default function HomePage() {
       setInstallPrompt(null);
       return;
     }
-    window.alert("In Chrome, use ⋮ → Add to Home screen or Install app.");
+    window.alert("Chrome: ⋮ → Install app, or Add to Home screen.");
   };
 
   return <SiteFrame active="home">
@@ -50,8 +51,8 @@ export default function HomePage() {
           <h1 className="landing-title"><span>GALA</span><span>LUXURIA CUP</span><strong>2027</strong></h1>
           <p className={`landing-subtitle landing-carousel${line.hot ? " landing-carousel-hot" : ""}`} key={line.text}>{line.text}</p>
         </div>
-        <a className="comic-button enter-website landing-enter" href={sitePath("/glc27")}>Enter GLC27 <span>↗</span></a>
-        {isAndroid() && !installed && <button type="button" className="comic-button landing-install" onClick={install}>Install app <span>↗</span></button>}
+        <a className="comic-button enter-website landing-enter" href={sitePath("/glc27")}>Enter GLC27 <span aria-hidden="true">↗</span></a>
+        {isAndroid() && !installed && <button type="button" className="comic-button landing-install" onClick={install}>Install app <span aria-hidden="true">↗</span></button>}
       </section>
     </main>
   </SiteFrame>;

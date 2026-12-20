@@ -485,7 +485,7 @@ function useDeviceNotifications() {
         const id = String(note.id || `${note.createdAt}:${note.title}`);
         if (seen.has(id)) continue;
         seen.add(id);
-        void show(String(note.title || "GLC27 notification"), String(note.body || ""), `glc-push-${id}`);
+        void show(String(note.title || "GLC27"), String(note.body || ""), `glc-push-${id}`);
       }
       saveSet(CUSTOM_KEY, seen);
     }).then((unsubscribe) => { if (active && typeof unsubscribe === "function") unsubscribeNotifications = unsubscribe; });
@@ -624,23 +624,23 @@ export function SiteFrame({ children, active = "" }) {
   }, []);
   return <div className="site-shell">
     <HalftoneField />
-    <div className="network-status" role="status" aria-live="polite">You are offline. Some live features may be unavailable.</div>
+    <div className="network-status" role="status" aria-live="polite">Offline. Live scores may pause.</div>
     <div className="ambient ambient-a" /><div className="ambient ambient-b" /><div className="ambient ambient-c" /><div className="grain" />
     <div className="topbar-blur" aria-hidden="true" />
     <header className="topbar">
       <a className="brand-lockup" href={sitePath("/")} aria-label="Gala Luxuria Cup 2027 home"><img className="brand-crest" src={sitePath("/assets/glc27-favicon.png")} alt="" /><span className="brand-copy"><b>Gala Luxuria Cup</b><small>2027</small></span></a>
       <nav aria-label="Primary navigation">
-        <a className={`nav-link nav-home ${active === "home" ? "active" : ""}`} href={sitePath("/")}>Home</a>
-        <a className={`nav-link nav-glc27 ${active === "glc27" ? "active" : ""}`} href={sitePath("/glc27")}>GLC27</a>
-        <a className={`nav-link nav-questionnaire ${active === "questionnaire" ? "active" : ""}`} href={sitePath("/questionnaire")}>Registration</a>
-        {isStandalonePWA() ? <a className={`nav-link nav-app ${active === "app" ? "active" : ""}`} href={sitePath("/app")}>App</a> : null}
-        <a className={`nav-link nav-settings ${active === "settings" ? "active" : ""}`} href={sitePath("/settings")}>Settings</a>
-        <a className={`nav-link nav-about ${active === "about" ? "active" : ""}`} href={sitePath("/about")}>About</a>
+        <a className={`nav-link nav-home ${active === "home" ? "active" : ""}`} href={sitePath("/")} aria-current={active === "home" ? "page" : undefined}>Home</a>
+        <a className={`nav-link nav-glc27 ${active === "glc27" ? "active" : ""}`} href={sitePath("/glc27")} aria-current={active === "glc27" ? "page" : undefined}>GLC27</a>
+        <a className={`nav-link nav-questionnaire ${active === "questionnaire" ? "active" : ""}`} href={sitePath("/questionnaire")} aria-current={active === "questionnaire" ? "page" : undefined}>Registration</a>
+        {isStandalonePWA() ? <a className={`nav-link nav-app ${active === "app" ? "active" : ""}`} href={sitePath("/app")} aria-current={active === "app" ? "page" : undefined}>App</a> : null}
+        <a className={`nav-link nav-settings ${active === "settings" ? "active" : ""}`} href={sitePath("/settings")} aria-current={active === "settings" ? "page" : undefined}>Settings</a>
+        <a className={`nav-link nav-about ${active === "about" ? "active" : ""}`} href={sitePath("/about")} aria-current={active === "about" ? "page" : undefined}>About</a>
       </nav>
-      <div className="topbar-actions"><span className="live-indicator">OFFICIAL TOURNAMENT EXPERIENCE</span><button type="button" className="theme-quick-toggle" onClick={toggleTheme} aria-label={resolvedTheme === "dark" ? "Switch to light mode" : "Switch to dark mode"} title={resolvedTheme === "dark" ? "Light mode" : "Dark mode"}>{resolvedTheme === "dark" ? "☀" : "☾"}</button></div>
+      <div className="topbar-actions"><button type="button" className="theme-quick-toggle" onClick={toggleTheme} aria-label={resolvedTheme === "dark" ? "Switch to light mode" : "Switch to dark mode"} title={resolvedTheme === "dark" ? "Light mode" : "Dark mode"}><span aria-hidden="true">{resolvedTheme === "dark" ? "☀" : "☾"}</span></button></div>
     </header>
     {children}
-    <footer className="site-footer"><span>Gala Luxuria Cup 2027</span><span>GLC27 / Official Tournament</span></footer>
+    <footer className="site-footer"><span>Gala Luxuria Cup 2027</span></footer>
   </div>;
 }
 
@@ -658,15 +658,16 @@ export function WicketCount({ wickets, deliveries, retiredHurt = [], className =
   return <span
     className={`wicket-count-wrap ${className}`}
     tabIndex={0}
+    aria-label={`${wickets} wickets down. Fall of wickets${hurt.length ? `, ${hurt.join(", ")} retired hurt` : ""}`}
     onMouseEnter={() => setOpen(true)}
     onMouseLeave={() => setOpen(false)}
     onFocus={() => setOpen(true)}
     onBlur={() => setOpen(false)}
   >
     <span className="wicket-count-number">{wickets}</span>
-    {hurt.map((name) => <span className="retired-hurt-slot" key={`hurt-${name}`} aria-label={`${name} retired hurt`}><span>H</span><b>{name}</b></span>)}
+    {hurt.map((name) => <span className="retired-hurt-slot" key={`hurt-${name}`} title={`${name} retired hurt`}><span>H</span><b>{name}</b></span>)}
     {open && <span className="wicket-tip-pop" role="tooltip">
-      {hurt.length > 0 && <><span className="wicket-tip-title">RETIRED HURT</span>{hurt.map((name) => <span className="wicket-tip-row" key={`hurt-tip-${name}`}><b>{name}</b><span>H · available after 2 wickets</span></span>)}</>}
+      {hurt.length > 0 && <><span className="wicket-tip-title">RETIRED HURT</span>{hurt.map((name) => <span className="wicket-tip-row" key={`hurt-tip-${name}`}><b>{name}</b><span>H · back after 2 wickets</span></span>)}</>}
       {list.length > 0 && <><span className="wicket-tip-title">FALL OF WICKETS</span>{list.map((f, i) => <span className="wicket-tip-row" key={`fow-${i}-${f.dismissed}`}><b>{f.dismissed}</b><span>{f.wicketType}{f.bowler ? ` · b. ${f.bowler}` : ""}{f.fielder ? ` (${f.fielder})` : ""}</span></span>)}</>}
     </span>}
   </span>;
@@ -675,12 +676,12 @@ export function WicketCount({ wickets, deliveries, retiredHurt = [], className =
 export function TeamBadge({ code, large = false, teams = TEAMS }) {
   const team = teams?.[code] || TEAMS[code];
   if (!team) return null;
-  return <div className={`team-badge ${large ? "large" : ""}`} style={{ "--team": team.accent, "--team-paper": team.paper }} aria-label={team.name}><span>{team.code}</span></div>;
+  return <div className={`team-badge ${large ? "large" : ""}`} style={{ "--team": team.accent, "--team-paper": team.paper }} role="img" aria-label={team.name}><span aria-hidden="true">{team.code}</span></div>;
 }
 
 export function ScoreMini({ state, fixture }) {
   const scores = state.innings.map((inn) => computeInnings(inn.deliveries));
-  if (!scores.length) return <span className="score-empty">NO SCORE RECORDED</span>;
+  if (!scores.length) return <span className="score-empty">NO SCORE YET</span>;
   return <>{scores.map((score, index) => <span key={`${fixture.id}-score-${index}`}>{fixture[index === 0 ? "t1" : "t2"]} <b>{score.runs}/{score.wickets}</b> <small>({score.overs}.{score.balls})</small></span>)}</>;
 }
 
@@ -697,14 +698,14 @@ function resultClass(d) {
 
 export function Commentary({ deliveries, limit = null }) {
   const normalizedDeliveries = deliveryList(deliveries);
-  if (!normalizedDeliveries.length) return <div className="empty-state">No deliveries yet.</div>;
+  if (!normalizedDeliveries.length) return <div className="empty-state">No balls bowled yet.</div>;
   const reversed = normalizedDeliveries.slice().reverse();
   const shown = limit ? reversed.slice(0, limit) : reversed;
   return <div className="commentary-list">
-    {limit && normalizedDeliveries.length > limit && <div className="commentary-truncated-note">Showing last {limit} of {normalizedDeliveries.length} — expand to see the full over-by-over record.</div>}
+    {limit && normalizedDeliveries.length > limit && <div className="commentary-truncated-note">Last {limit} of {normalizedDeliveries.length} balls. Expand for the rest.</div>}
     {shown.map((d, index) => <div className={`commentary-row ${resultClass(d)}`} key={`commentary-${index}-${d.striker || "batter"}-${d.bowler || "bowler"}-${d.wicketType || d.retirementType || "run"}`}>
       <span className="ball-mark">{d.retired ? "RET" : d.wicket ? "W" : d.noBall ? "NB" : d.wide ? "WD" : d.runs}</span>
-      <div><b>{d.striker || "—"}</b><span>{d.retired ? `${d.retirementType || "Retired"} — ${d.dismissed || ""}` : d.wicket ? `${d.wicketType || "Wicket"} — ${d.dismissed || ""}` : d.noBall ? "No ball" : d.wide ? "Wide" : `${d.runs} run${d.runs === 1 ? "" : "s"}`}</span></div>
+      <div><b>{d.striker || "—"}</b><span>{d.retired ? `${d.retirementType || "Retired"}${d.dismissed ? ` — ${d.dismissed}` : ""}` : d.wicket ? `${d.wicketType || "Wicket"}${d.dismissed ? ` — ${d.dismissed}` : ""}` : d.noBall ? "No ball" : d.wide ? "Wide" : `${d.runs} run${d.runs === 1 ? "" : "s"}`}</span></div>
       <small>{d.bowler || "—"}</small>
     </div>)}
   </div>;
@@ -736,7 +737,7 @@ export function Scorecard({ innings = [], superOvers = [], manualAdjustments = n
 export function PlayerStats({ state, teamCodes, teams = TEAMS, mode = "viewer" }) {
   const groups = useMemo(() => teamCodes.map((code) => ({ code, batting: teamStats(state, code, "batting", teams), bowling: teamStats(state, code, "bowling", teams) })), [state, teamCodes, teams]);
   return <section className={`player-stats-section ${mode === "scorer" ? "scorer-stats-section" : "viewer-stats-section"}`}>
-    <div className="panel-heading" data-anchor-heading><div><span className="panel-kicker">{mode === "scorer" ? "PLAYER CONTROL" : "PLAYER INDEX"}</span><ComicTitle as="h2">All player figures</ComicTitle></div><span className="format-stamp">LIVE</span></div>
+    <div className="panel-heading" data-anchor-heading><div><ComicTitle as="h2">Every player</ComicTitle></div><span className="format-stamp">LIVE</span></div>
     <div className="player-stats-groups">
       {groups.map(({ code, batting, bowling }) => <article className="player-stats-group" key={`stats-group-${code}`}>
         <header><TeamBadge code={code} teams={teams} /><b>{teams?.[code]?.name || code}</b></header>
@@ -830,12 +831,12 @@ function linePath(points, width, height, padding = 14) {
 
 function MiniLine({ points, label, accent = "var(--blue)" }) {
   const path = linePath(points, 520, 220, 20);
-  return <div className="analytics-chart"><div className="chart-caption"><span>{label}</span><i /></div><svg viewBox="0 0 520 220" preserveAspectRatio="none" aria-label={label}><path d="M20 180 H500" className="chart-axis" /><path d={path} className="chart-line" style={{ stroke: accent }} /><circle cx="500" cy="180" r="0" /></svg></div>;
+  return <div className="analytics-chart"><div className="chart-caption"><span>{label}</span><i /></div><svg viewBox="0 0 520 220" preserveAspectRatio="none" role="img" aria-label={label}><path d="M20 180 H500" className="chart-axis" /><path d={path} className="chart-line" style={{ stroke: accent }} /><circle cx="500" cy="180" r="0" /></svg></div>;
 }
 
 function Manhattan({ overRuns }) {
   const max = Math.max(1, ...overRuns);
-  return <div className="analytics-chart manhattan-chart"><div className="chart-caption"><span>MANHATTAN</span><i /></div><div className="bar-row">{overRuns.map((v, i) => <div className="chart-bar-wrap" key={`over-bar-${i}`}><div className="chart-bar" style={{ height: `${Math.max(5, (v / max) * 100)}%` }}><b>{v}</b></div><small>{i + 1}</small></div>)}</div></div>;
+  return <div className="analytics-chart manhattan-chart" role="img" aria-label={`Runs by over: ${overRuns.join(", ")}`}><div className="chart-caption" aria-hidden="true"><span>MANHATTAN</span><i /></div><div className="bar-row" aria-hidden="true">{overRuns.map((v, i) => <div className="chart-bar-wrap" key={`over-bar-${i}`}><div className="chart-bar" style={{ height: `${Math.max(5, (v / max) * 100)}%` }}><b>{v}</b></div><small>{i + 1}</small></div>)}</div></div>;
 }
 
 export function DetailedStatsModal({ innings = [], onClose, origin = null, morphName = "" }) {
@@ -847,14 +848,14 @@ export function DetailedStatsModal({ innings = [], onClose, origin = null, morph
   const c = analytics?.score;
   const rrPoints = c?.cumulative?.map((p) => ({ y: p.runs })) || [];
   const runRatePoints = c?.overRuns?.map((runs, i) => ({ y: runs / 6, label: i + 1 })) || [];
-  return <Modal origin={origin} onClose={onClose} className="detailed-stats-modal" ariaLabel="Detailed match statistics" morphName={morphName}>
-    <div className="modal-heading"><div><span className="panel-kicker">ANALYTICAL RECORD</span><ComicTitle as="h2">Detailed stats</ComicTitle></div><button className="modal-close-button close-button" onClick={onClose}>Close ×</button></div>
+  return <Modal origin={origin} onClose={onClose} className="detailed-stats-modal" ariaLabel="Match stats" morphName={morphName}>
+    <div className="modal-heading"><div><ComicTitle as="h2">Match stats</ComicTitle></div><button type="button" className="modal-close-button close-button" aria-label="Close match stats" onClick={onClose}>Close <span aria-hidden="true">×</span></button></div>
     <div className="modal-scroll-content analysis-scroll">
-    {innings.length > 1 && <div className="analysis-tabs">{innings.map((x, i) => <button key={`analysis-tab-${i}`} className={analysisIndex === i ? "active" : ""} onClick={() => setAnalysisIndex(i)}>{x.battingTeam} INNINGS</button>)}</div>}
+    {innings.length > 1 && <div className="analysis-tabs">{innings.map((x, i) => <button type="button" key={`analysis-tab-${i}`} className={analysisIndex === i ? "active" : ""} aria-pressed={analysisIndex === i} onClick={() => setAnalysisIndex(i)}>{x.battingTeam} INNINGS</button>)}</div>}
     {analytics && <>
-      <div className="headline-metrics"><article><span>CRR</span><strong>{analytics.currentRR.toFixed(2)}</strong><small>current run rate</small></article><article><span>RRR</span><strong>{analytics.requiredRR == null ? "—" : analytics.requiredRR.toFixed(2)}</strong><small>{analytics.requiredRuns == null ? "not a chase" : `${analytics.requiredRuns} runs required`}</small></article><article><span>BALLS LEFT</span><strong>{analytics.ballsLeft}</strong><small>legal deliveries</small></article></div>
-      <section className="analytics-grid-full"><MiniLine points={rrPoints} label="WORM / CUMULATIVE RUNS" accent="var(--blue)" /><Manhattan overRuns={c.overRuns || []} /><MiniLine points={runRatePoints} label="RUN RATE BY OVER" accent="var(--purple)" /></section>
-      <section className="future-rr-panel"><div className="section-title"><div><span className="panel-kicker">SCENARIO ANALYSIS</span><h3>Analytical future RR</h3></div><span className="eyebrow">PROJECTION</span></div><div className="future-rr-grid">{analytics.futureRates.map((item) => <article key={`future-rr-${item.rate}`}><strong>{item.rate.toFixed(0)}</strong><span>RPO</span><b>{item.projectedRuns}</b><small>{item.chaseFinish == null ? (target == null ? "Projected final" : "Target not reached") : `Target in ~${item.chaseFinish} balls`}</small></article>)}</div></section>
+      <div className="headline-metrics"><article><span>CRR</span><strong>{analytics.currentRR.toFixed(2)}</strong><small>runs per over</small></article><article><span>RRR</span><strong>{analytics.requiredRR == null ? "—" : analytics.requiredRR.toFixed(2)}</strong><small>{analytics.requiredRuns == null ? "batting first" : `${analytics.requiredRuns} runs to win`}</small></article><article><span>BALLS LEFT</span><strong>{analytics.ballsLeft}</strong><small>legal balls</small></article></div>
+      <section className="analytics-grid-full"><MiniLine points={rrPoints} label="WORM" accent="var(--blue)" /><Manhattan overRuns={c.overRuns || []} /><MiniLine points={runRatePoints} label="RUN RATE BY OVER" accent="var(--purple)" /></section>
+      <section className="future-rr-panel"><div className="section-title"><div><h3>What if they keep scoring?</h3></div></div><div className="future-rr-grid">{analytics.futureRates.map((item) => <article key={`future-rr-${item.rate}`}><strong>{item.rate.toFixed(0)}</strong><span>RPO</span><b>{item.projectedRuns}</b><small>{item.chaseFinish == null ? (target == null ? "projected total" : "falls short") : `gets there in ~${item.chaseFinish} balls`}</small></article>)}</div></section>
     </>}
     </div>
   </Modal>;
@@ -863,18 +864,18 @@ export function DetailedStatsModal({ innings = [], onClose, origin = null, morph
 export function ScorecardModal({ innings = [], superOvers = [], onClose, origin = null, morphName = "", manualAdjustments = null }) {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [detailsOrigin, setDetailsOrigin] = useState(null);
-  return <Modal origin={origin} onClose={onClose} className="scorecard-modal" ariaLabel="Full scorecard" morphName={morphName}>
-    <div className="modal-heading"><div><span className="panel-kicker">OFFICIAL RECORD</span><ComicTitle as="h2">Full scorecard</ComicTitle></div><button className="modal-close-button close-button" onClick={onClose}>Close ×</button></div>
+  return <Modal origin={origin} onClose={onClose} className="scorecard-modal" ariaLabel="Scorecard" morphName={morphName}>
+    <div className="modal-heading"><div><ComicTitle as="h2">Scorecard</ComicTitle></div><button type="button" className="modal-close-button close-button" aria-label="Close scorecard" onClick={onClose}>Close <span aria-hidden="true">×</span></button></div>
     <Scorecard innings={innings} superOvers={superOvers} manualAdjustments={manualAdjustments} />
-    <button className="comic-button stats-family modal-details-button" onClick={(e) => morphOpen(e, "detailed-stats-morph", () => { setDetailsOrigin({ x: e.clientX, y: e.clientY }); setDetailsOpen(true); })}>Detailed stats ↗</button>
+    <button type="button" className="comic-button stats-family modal-details-button" onClick={(e) => morphOpen(e, "detailed-stats-morph", () => { setDetailsOrigin({ x: e.clientX, y: e.clientY }); setDetailsOpen(true); })}>Match stats <span aria-hidden="true">↗</span></button>
     {detailsOpen && <DetailedStatsModal innings={innings} origin={detailsOrigin} onClose={() => setDetailsOpen(false)} morphName="detailed-stats-morph" />}
   </Modal>;
 }
 
 export function HandDrawnBat({ className = "" }) {
-  return <svg className={`hand-bat ${className}`} viewBox="0 0 260 620" role="img" aria-label="Hand-illustrated cricket bat"><path className="sketch-shadow" d="M111 10 C104 24 101 43 105 68 L114 126 C94 151 76 192 69 251 C60 330 66 434 85 541 C89 566 102 586 129 592 C158 598 181 580 186 553 C206 442 210 325 194 252 C187 207 166 160 145 129 L153 67 C156 41 149 20 139 10 Z"/><path className="sketch-bat" d="M111 9 C104 27 101 47 106 72 L114 126 C94 151 77 192 69 251 C60 330 66 434 85 541 C89 566 102 586 129 592 C158 598 181 580 186 553 C206 442 210 325 194 252 C187 207 166 160 145 129 L153 67 C156 41 149 25 139 9 Z"/><path className="bat-edge" d="M115 127 C94 166 79 210 75 266 C69 360 76 470 91 535 C95 552 106 568 126 573"/><path className="bat-grain" d="M105 202 C132 218 151 225 181 216 M91 273 C123 289 154 292 191 278 M88 352 C122 366 157 368 194 352 M89 430 C122 444 157 444 190 429"/><path className="bat-grip" d="M111 13 C107 28 106 45 109 63 L116 118 L144 119 L150 63 C153 42 149 25 139 12 Z"/><path className="grip-line" d="M109 31 L148 39 M108 47 L147 55 M110 63 L145 70 M112 80 L143 87 M114 97 L141 103"/><path className="bat-crease" d="M130 140 L129 550"/></svg>;
+  return <svg className={`hand-bat ${className}`} viewBox="0 0 260 620" role="img" aria-label="Cricket bat"><path className="sketch-shadow" d="M111 10 C104 24 101 43 105 68 L114 126 C94 151 76 192 69 251 C60 330 66 434 85 541 C89 566 102 586 129 592 C158 598 181 580 186 553 C206 442 210 325 194 252 C187 207 166 160 145 129 L153 67 C156 41 149 20 139 10 Z"/><path className="sketch-bat" d="M111 9 C104 27 101 47 106 72 L114 126 C94 151 77 192 69 251 C60 330 66 434 85 541 C89 566 102 586 129 592 C158 598 181 580 186 553 C206 442 210 325 194 252 C187 207 166 160 145 129 L153 67 C156 41 149 25 139 9 Z"/><path className="bat-edge" d="M115 127 C94 166 79 210 75 266 C69 360 76 470 91 535 C95 552 106 568 126 573"/><path className="bat-grain" d="M105 202 C132 218 151 225 181 216 M91 273 C123 289 154 292 191 278 M88 352 C122 366 157 368 194 352 M89 430 C122 444 157 444 190 429"/><path className="bat-grip" d="M111 13 C107 28 106 45 109 63 L116 118 L144 119 L150 63 C153 42 149 25 139 12 Z"/><path className="grip-line" d="M109 31 L148 39 M108 47 L147 55 M110 63 L145 70 M112 80 L143 87 M114 97 L141 103"/><path className="bat-crease" d="M130 140 L129 550"/></svg>;
 }
 
 export function HandDrawnBall({ className = "" }) {
-  return <svg className={`hand-ball ${className}`} viewBox="0 0 180 180" role="img" aria-label="Hand-illustrated cricket ball"><circle className="ball-shadow" cx="94" cy="98" r="69"/><path className="ball-body" d="M89 26 C126 26 154 50 160 84 C167 120 143 151 108 158 C70 165 34 145 25 112 C16 77 36 42 64 31 C72 28 81 26 89 26 Z"/><path className="ball-seam" d="M43 47 C63 64 71 87 68 109 C65 132 75 148 96 158"/><path className="ball-seam" d="M122 34 C104 55 99 78 105 101 C112 128 124 143 142 149"/><path className="ball-stitch" d="M49 53 L55 48 M57 61 L63 57 M63 70 L69 67 M68 80 L74 78 M69 91 L75 91 M68 103 L74 104 M67 114 L73 117 M70 126 L76 130 M77 137 L82 142 M86 145 L90 151"/></svg>;
+  return <svg className={`hand-ball ${className}`} viewBox="0 0 180 180" role="img" aria-label="Cricket ball"><circle className="ball-shadow" cx="94" cy="98" r="69"/><path className="ball-body" d="M89 26 C126 26 154 50 160 84 C167 120 143 151 108 158 C70 165 34 145 25 112 C16 77 36 42 64 31 C72 28 81 26 89 26 Z"/><path className="ball-seam" d="M43 47 C63 64 71 87 68 109 C65 132 75 148 96 158"/><path className="ball-seam" d="M122 34 C104 55 99 78 105 101 C112 128 124 143 142 149"/><path className="ball-stitch" d="M49 53 L55 48 M57 61 L63 57 M63 70 L69 67 M68 80 L74 78 M69 91 L75 91 M68 103 L74 104 M67 114 L73 117 M70 126 L76 130 M77 137 L82 142 M86 145 L90 151"/></svg>;
 }

@@ -357,12 +357,76 @@ function registrationPath(registrationId) {
   return `registrations/${id}`;
 }
 
+
+export function normalizeRegistrationEmail(email) { return String(email || "").trim().toLowerCase(); }
+export async function registrationEmailHash(email) {
+  const bytes = new TextEncoder().encode(normalizeRegistrationEmail(email));
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+function statusRecord({ applicationId, registrationNumber, emailHash, status, submittedAt, temporaryPlayerId = "", playerId = "" }) {
+  const out = { applicationId, registrationNumber, emailHash, status, submittedAt: Number(submittedAt) || Date.now() };
+  if (temporaryPlayerId) out.temporaryPlayerId = temporaryPlayerId;
+  if (playerId) out.playerId = playerId;
+  return out;
+}
+export async function checkRegistrationDuplicate(email) {
+  await prepareRegistrationSecurity();
+  const hash = await registrationEmailHash(email);
+  const { database, ref, get } = await loadFirebase();
+  const snap = await get(ref(database, `registrationEmailIndex/${hash}`));
+  return snap.exists() ? snap.val() : null;
+}
+export async function lookupRegistrationStatus(identifier, email) {
+  const id = String(identifier || "").trim().toUpperCase();
+  if (!normalizeRegistrationEmail(email)) throw new Error("Enter the email you registered with.");
+  await prepareRegistrationSecurity();
+  const { database, ref, get } = await loadFirebase();
+  let applicationId = id;
+  if (/^GLC[A-Z]{2}[0-9]{4}27-[A-Z]{2}-[0-9]{3}$/.test(id)) {
+    const snap = await get(ref(database, `registrationStatusLookup/${id}`));
+    if (!snap.exists()) return null;
+    applicationId = snap.val();
+  } else if (!/^GLC27-APP-[A-Z0-9]{8,20}$/.test(id)) {
+    throw new Error("Enter your Application ID or registration number.");
+  }
+  const snap = await get(ref(database, `registrationStatus/${applicationId}`));
+  if (!snap.exists()) return null;
+  const value = snap.val();
+  const hash = await registrationEmailHash(email);
+  if (value.emailHash !== hash) return null;
+  const { emailHash, ...safe } = value;
+  return safe;
+}
+export async function syncRegistrationIndexes(records) {
+  const { auth } = await loadFirebaseAuth();
+  if (!isAdminUser(auth.currentUser)) return;
+  await prepareRegistrationSecurity();
+  const { database, ref, update } = await loadFirebase();
+  const updates = {};
+  for (const r of Object.values(records || {})) {
+    if (!r?.id) continue;
+    const applicationId = r.applicationId || `GLC27-APP-${String(r.id).split("-").filter(Boolean).at(-1)}`;
+    const email = r.playerEmail || r.answers?.email || "";
+    if (!email || !r.registrationNumber) continue;
+    const hash = await registrationEmailHash(email);
+    updates[`registrationStatus/${applicationId}`] = statusRecord({ applicationId, registrationNumber: r.registrationNumber, emailHash: hash, status: r.status || "pending", submittedAt: r.submittedAt, temporaryPlayerId: r.temporaryPlayerId || "", playerId: r.playerId || "" });
+    updates[`registrationEmailIndex/${hash}`] = applicationId;
+    updates[`registrationStatusLookup/${r.registrationNumber}`] = applicationId;
+  }
+  if (Object.keys(updates).length) await update(ref(database), updates);
+}
+
 export async function submitFirebaseRegistration(record) {
   if (!record?.id || record.id !== String(record.id).toUpperCase()) throw new Error("Invalid registration reference.");
   if (record.status !== "pending" || record.schemaVersion !== 1) throw new Error("Invalid registration record.");
   if (!record.pdfBase64 || !record.pdfSha256 || !record.pdfSizeBytes) throw new Error("The registration PDF archive is incomplete.");
   if (!/^GLC27-APP-[A-Z0-9]{8,20}$/.test(String(record.applicationId || ""))) throw new Error("Invalid application identifier.");
   await prepareRegistrationSecurity();
+  const email = record.playerEmail || record.answers?.email || "";
+  const existing = await checkRegistrationDuplicate(email);
+  if (existing) throw new Error("This email is already registered. Check your status below, or message the organisers if something's wrong.");
+  const emailHash = await registrationEmailHash(email);
   const { database, ref, update } = await loadFirebase();
   const { pdfBase64, ...metadata } = record;
   const pdfRecord = {
@@ -379,7 +443,10 @@ export async function submitFirebaseRegistration(record) {
   await update(ref(database), {
     [registrationPath(record.id)]: metadata,
     [`registrationPdfs/${record.id}`]: pdfRecord,
-    [`registrationNumberIndex/${record.registrationNumber}`]: record.id
+    [`registrationNumberIndex/${record.registrationNumber}`]: record.id,
+    [`registrationStatus/${record.applicationId}`]: statusRecord({ applicationId: record.applicationId, registrationNumber: record.registrationNumber, emailHash, status: "pending", submittedAt: record.submittedAt }),
+    [`registrationEmailIndex/${emailHash}`]: record.applicationId,
+    [`registrationStatusLookup/${record.registrationNumber}`]: record.applicationId
   });
   return { id: record.id, saved: true };
 }
@@ -500,6 +567,13 @@ export async function updateFirebaseRegistrationReview(registrationId, { status,
         issuedBy: ADMIN_EMAIL_ADDRESS
       };
     }
+  }
+  const reviewEmail = current.playerEmail || current.answers?.email || "";
+  if (reviewEmail && current.registrationNumber) {
+    const hash = await registrationEmailHash(reviewEmail);
+    updates[`registrationStatus/${applicationId}`] = statusRecord({ applicationId, registrationNumber: current.registrationNumber, emailHash: hash, status, submittedAt: current.submittedAt, temporaryPlayerId: temporaryPlayerId || current.temporaryPlayerId || "", playerId: playerId || current.playerId || "" });
+    updates[`registrationEmailIndex/${hash}`] = applicationId;
+    updates[`registrationStatusLookup/${current.registrationNumber}`] = applicationId;
   }
   await update(ref(database), updates);
   return { saved: true, applicationId, temporaryPlayerId: temporaryPlayerId || current.temporaryPlayerId || "", playerId: playerId || current.playerId || "" };

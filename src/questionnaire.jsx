@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { cloneElement, isValidElement, useEffect, useMemo, useRef, useState } from "react";
 import { ComicTitle, SiteFrame } from "./components.jsx";
 import { TEAMS } from "./data.js";
 import {
@@ -10,7 +10,7 @@ import {
   registrationPdfFilename,
   MAX_REGISTRATION_PDF_BYTES
 } from "./registration-pdf.js";
-import { prepareRegistrationSecurity, submitFirebaseRegistration } from "./firebase.js";
+import { lookupRegistrationStatus, prepareRegistrationSecurity, submitFirebaseRegistration } from "./firebase.js";
 
 const TOURNAMENT_YEAR = 2027;
 const OPEN_TEXT_LIMIT = 500;
@@ -68,8 +68,8 @@ function Field({ id, label, required = false, help, error, children }) {
   return <div className={`registration-field ${error ? "has-error" : ""}`}>
     <label id={`${id}-label`} className="registration-field-label" htmlFor={id}>{label}{required && <i aria-hidden="true">*</i>}</label>
     {help && <small className="registration-field-help">{help}</small>}
-    {children}
-    {error && <span className="registration-field-error" role="alert"><b className="registration-error-bang" aria-hidden="true">!!!</b>{error}</span>}
+    {isValidElement(children) ? cloneElement(children, { "aria-describedby": error ? `${id}-error` : undefined }) : children}
+    {error && <span id={`${id}-error`} className="registration-field-error" role="alert"><b className="registration-error-bang" aria-hidden="true">!!!</b>{error}</span>}
   </div>;
 }
 
@@ -192,6 +192,52 @@ function CricketGraphic() {
     <path d="M78 193c26 10 48 10 67 0" fill="none" stroke="#17140f" strokeWidth="5" strokeLinecap="round" />
     <path d="M25 194h208" stroke="url(#registration-dots)" strokeWidth="13" />
   </svg>;
+}
+
+
+const STATUS_TEXT = {
+  pending: ["With the organisers", "We've got your form. Sit tight."],
+  approved: ["Approved", "You're in the pool. Final acceptance is still to come."],
+  accepted: ["Accepted", "You're in. See you out there."],
+  changes_requested: ["Needs a fix", "The organisers will message you about what to change."],
+  rejected: ["Not selected", "Thanks for putting your name down."]
+};
+function StatusLookup() {
+  const [identifier, setIdentifier] = useState("");
+  const [email, setEmail] = useState("");
+  const [result, setResult] = useState(null);
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const check = async (event) => {
+    event.preventDefault(); setBusy(true); setMessage(""); setResult(null);
+    try {
+      const found = await lookupRegistrationStatus(identifier, email);
+      if (!found) setMessage("No match. Check the ID and email, or message the organisers.");
+      else setResult(found);
+    } catch (error) { setMessage(error.message || "Couldn't check just now. Try again."); }
+    finally { setBusy(false); }
+  };
+  const text = result ? (STATUS_TEXT[result.status] || STATUS_TEXT.pending) : null;
+  return <section className="status-lookup comic-panel paper-panel" aria-labelledby="status-lookup-title">
+    <div><span className="panel-kicker">ALREADY REGISTERED?</span><h2 id="status-lookup-title">Check your status</h2>
+    <p>Application ID or registration number, plus the email you used.</p></div>
+    <form onSubmit={check}>
+      <label>Application ID / registration number<input value={identifier} onChange={(e) => setIdentifier(e.target.value)} placeholder="GLC27-APP-…" autoComplete="off" required /></label>
+      <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" required /></label>
+      <button className="comic-button primary" type="submit" disabled={busy}>{busy ? "Checking…" : "Check status"}</button>
+    </form>
+    {message && <p className="status-lookup-message" role="alert">{message}</p>}
+    {result && <div className="status-lookup-result" role="status">
+      <b>{text[0]}</b><p>{text[1]}</p>
+      <dl>
+        <div><dt>Application ID</dt><dd>{result.applicationId}</dd></div>
+        <div><dt>Registration no.</dt><dd>{result.registrationNumber}</dd></div>
+        {result.temporaryPlayerId && !result.playerId && <div><dt>Temporary ID</dt><dd>{result.temporaryPlayerId}</dd></div>}
+        {result.playerId && <div><dt>Player ID</dt><dd>{result.playerId}</dd></div>}
+        <div><dt>Submitted</dt><dd>{new Date(result.submittedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</dd></div>
+      </dl>
+    </div>}
+  </section>;
 }
 
 export default function QuestionnairePage() {
@@ -378,7 +424,7 @@ export default function QuestionnairePage() {
 
       await submitFirebaseRegistration(record);
       setSubmitted(true);
-      setDeliveryStatus("Your registration and original PDF have been saved to the GLC27 registration archive.");
+      setDeliveryStatus("Saved. Keep your Application ID safe.");
     } catch (error) {
       console.error("Registration archive submission failed.", error);
       if (localSubmission) {
@@ -417,17 +463,18 @@ export default function QuestionnairePage() {
         <div className="registration-hero-copy">
           <span className="eyebrow">GALA LUXURIA CUP / 2027</span>
           <ComicTitle>Registration for GLC27.</ComicTitle>
-          <p>Complete your player details, cricket profile and availability for Gala Luxuria Cup 2027.</p>
-          <div className="registration-hero-tags"><span>01 MAY - 20 JUL 2027</span><span>PLAYER REGISTRATION</span></div>
+          <p>Fill this in, pick your dates, and you are in the mix for GLC27.</p>
+          <div className="registration-hero-tags"><span>01 MAY - 20 JUL 2027</span><span>PLAYER REGISTRATION</span><span>{Math.max(0, Math.ceil((Date.UTC(2027,4,1)-Date.now())/86400000))} DAYS TO 1 MAY</span></div>
         </div>
         <div className="registration-hero-art"><CricketGraphic /><span className="registration-art-burst">PLAY<br />BALL!</span></div>
       </section>
+      <StatusLookup />
 
       {submitted ? <section className="registration-success comic-panel paper-panel" role="status">
-        <div className="registration-success-art" aria-hidden="true">✓</div>
+        <div className="confetti-burst" aria-hidden="true">{Array.from({length:24},(_,i)=><i key={i} style={{"--i":i}} />)}</div><div className="registration-success-art" aria-hidden="true">✓</div>
         <span className="panel-kicker">GLC27 / REGISTRATION</span>
         <ComicTitle as="h2">Registration submitted.</ComicTitle>
-        <p>{submission ? "Your registration has been saved to the private GLC27 registration archive. You can download a copy for your records." : "Thank you. Your response has been received."}</p>
+        <p>{submission ? "You are in. Download your PDF and keep your Application ID safe." : "Thank you. Your response has been received."}</p>
         {submission && <div className="registration-success-meta"><span>REGISTRATION REFERENCE</span><strong>{submission.id}</strong><span>DELIVERY</span><strong>Saved to the admin archive</strong></div>}
         <div className="registration-success-actions">
           {submission && <button className="comic-button primary" type="button" onClick={downloadPdf}>Download PDF ↓</button>}
@@ -527,7 +574,7 @@ export default function QuestionnairePage() {
           </section>
 
           <section className="registration-section registration-section-policy" aria-labelledby="registration-policy-title">
-            <SectionHeading id="registration-policy-title" number="04" kicker="READ BEFORE SUBMITTING" title="Availability & scheduling commitment" description="Please read the full commitment and rescheduling policy before confirming." mark="!" />
+            <SectionHeading id="registration-policy-title" number="04" kicker="READ BEFORE SUBMITTING" title="Availability & scheduling commitment" description="Read this properly. It matters." mark="!" />
             <div className="registration-policy-card">
               <div className="registration-policy-banner"><span>GLC27 / PLAYER COMMITMENT</span><b>AVAILABILITY & SCHEDULING COMMITMENT - GLC27</b></div>
               <p>Registered players are expected to be available on all scheduled game days within the tournament period. Selecting a date in this form is a <strong>binding commitment, not a casual preference.</strong></p>
@@ -548,7 +595,7 @@ export default function QuestionnairePage() {
           </section>
 
           <section className="registration-section registration-section-declaration" aria-labelledby="registration-declaration-title">
-            <SectionHeading id="registration-declaration-title" number="05" kicker="FINAL CHECK" title="Confirm and submit" description="Check your details before completing your registration." mark="✓" />
+            <SectionHeading id="registration-declaration-title" number="05" kicker="FINAL CHECK" title="Confirm and submit" description="Last look, then send it." mark="✓" />
             <div className="registration-declarations">
               <label className={errors.confirmsAccuracy ? "has-error" : ""}><input type="checkbox" checked={answers.confirmsAccuracy} onChange={(event) => update("confirmsAccuracy", event.target.checked)} /><span><b>My registration details are accurate.</b><small>I have checked my personal details, cricket profile and availability.</small>{errors.confirmsAccuracy && <em>{errors.confirmsAccuracy}</em>}</span>{errors.confirmsAccuracy && <strong className="registration-error-bang" aria-hidden="true">!!!</strong>}</label>
               <label className={errors.understandsSelection ? "has-error" : ""}><input type="checkbox" checked={answers.understandsSelection} onChange={(event) => update("understandsSelection", event.target.checked)} /><span><b>I understand that registration does not guarantee selection.</b><small>Participation and final selection remain subject to the organisers' process.</small>{errors.understandsSelection && <em>{errors.understandsSelection}</em>}</span>{errors.understandsSelection && <strong className="registration-error-bang" aria-hidden="true">!!!</strong>}</label>
@@ -559,8 +606,8 @@ export default function QuestionnairePage() {
           </section>
 
           {securityIssue && !submitted && <div className="registration-security-warning" role="alert">
-            <div><strong>Secure verification needs attention</strong><p>{securityIssue}</p></div>
-            <button type="button" onClick={retryRegistrationSecurity} disabled={securityRetrying}>{securityRetrying ? "Checking…" : "Retry security check"}</button>
+            <div><strong>Security check hit a snag</strong><p>{securityIssue}</p></div>
+            <button type="button" onClick={retryRegistrationSecurity} disabled={securityRetrying}>{securityRetrying ? "Checking…" : "Try again"}</button>
           </div>}
           {status && <p className="registration-form-status" role="alert">{status}</p>}
           {submission && deliveryStatus && !submitted && <div className="registration-delivery-fallback" role="alert"><p>{deliveryStatus}</p><button type="button" className="comic-button secondary" onClick={downloadPdf}>Download registration PDF ↓</button></div>}

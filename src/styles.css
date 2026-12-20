@@ -4211,3 +4211,24 @@ html .settings-card.paper-panel .comic-title.settings-card-title, html .utility-
 }
 /* Amber approve button: ink text instead of low-contrast white */
 .registration-button.approve { background: #f2b33d !important; color: #17140f !important; }
+
+/* v23.9.5 */
+.status-lookup{margin:22px 0;padding:clamp(18px,3vw,28px);display:grid;gap:16px}
+.status-lookup h2{margin:4px 0;font-size:clamp(26px,4vw,38px)}
+.status-lookup p{margin:0;color:var(--text-muted)}
+.status-lookup form{display:grid;grid-template-columns:1fr 1fr auto;gap:12px;align-items:end}
+.status-lookup label{display:grid;gap:6px;font-weight:700;font-size:14px}
+.status-lookup input{min-height:48px;padding:10px 12px;border:2px solid var(--line);background:var(--surface);color:var(--text);font-size:16px;border-radius:10px}
+.status-lookup-result{border:2px solid var(--line);padding:16px;background:var(--surface)}
+.status-lookup-result b{font-size:22px}
+.status-lookup-result dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:14px 0 0}
+.status-lookup-result dt{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted)}
+.status-lookup-result dd{margin:2px 0 0;font-weight:800;word-break:break-all}
+.registration-new-badge{background:#e23b3b;color:#fff;font-weight:900;font-size:12px;padding:4px 8px;border:2px solid var(--line);border-radius:999px;transform:rotate(-3deg)}
+.organiser-notes{padding:20px;border:3px solid var(--line);background:var(--surface);box-shadow:6px 7px 0 var(--line)}
+.organiser-notes li{margin:10px 0;line-height:1.55;font-size:16px}
+.confetti-burst{position:relative;height:0}
+.confetti-burst i{position:absolute;left:50%;top:0;width:9px;height:14px;background:hsl(calc(var(--i)*47) 85% 55%);animation:confetti-pop 1.1s ease-out forwards;transform:rotate(calc(var(--i)*15deg))}
+@keyframes confetti-pop{to{transform:translate(calc((var(--i) - 12)*16px),120px) rotate(540deg);opacity:0}}
+@media(max-width:700px){.status-lookup form{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.confetti-burst{display:none}}
