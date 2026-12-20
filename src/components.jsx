@@ -505,9 +505,11 @@ export function SiteFrame({ children, active = "" }) {
     const media = window.matchMedia("(prefers-color-scheme: light)");
     const onSystemChange = () => { if (getThemeMode() === "system") setResolvedTheme(applyThemeMode("system")); };
     const onStorage = (event) => { if (event.key === THEME_KEY) setResolvedTheme(applyThemeMode(getThemeMode())); };
+    const onThemeChanged = (event) => { if (event.detail?.resolved) setResolvedTheme(event.detail.resolved); };
     media.addEventListener?.("change", onSystemChange);
     window.addEventListener("storage", onStorage);
-    return () => { media.removeEventListener?.("change", onSystemChange); window.removeEventListener("storage", onStorage); };
+    window.addEventListener("glt-theme-changed", onThemeChanged);
+    return () => { media.removeEventListener?.("change", onSystemChange); window.removeEventListener("storage", onStorage); window.removeEventListener("glt-theme-changed", onThemeChanged); };
   }, []);
   useEffect(() => {
     if (import.meta.env.PROD && "serviceWorker" in navigator) {

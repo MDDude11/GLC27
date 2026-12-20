@@ -33,6 +33,10 @@ export function applyThemeMode(mode) {
   const resolved = resolveTheme(mode);
   document.documentElement.dataset.theme = resolved;
   document.documentElement.dataset.themeMode = mode;
+  // Notify same-tab listeners (Settings picker, topbar toggle) so every
+  // control reflects the current mode, whoever changed it. The storage
+  // event alone only fires in other tabs.
+  try { window.dispatchEvent(new CustomEvent("glt-theme-changed", { detail: { mode, resolved } })); } catch {}
   return resolved;
 }
 

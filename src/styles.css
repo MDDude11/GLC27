@@ -4098,3 +4098,112 @@ html[data-reduce-motion="1"] .registration-art-burst { animation: none !importan
 html[data-reduce-motion="1"] .match-card:hover,
 html[data-reduce-motion="1"] .settings-card:hover,
 html[data-reduce-motion="1"] .theme-quick-toggle:hover { transform: none !important; }
+
+/* ============================================================
+   v23.9.3 — dark-mode contrast fix
+   Rule: text ON an accent/pastel/lemon/yellow/cream surface
+   always uses dark ink, in BOTH themes. Foreground follows
+   the surface, never the theme text colour. These overrides
+   sit last with !important because earlier layered rules
+   (paper-panel dark overrides, comic-title treatments,
+   offset text-shadows) otherwise win in dark mode.
+   ============================================================ */
+:root, html[data-accent] { --accent-ink: #17140f; --on-pastel: #17140f; --on-pastel-soft: #352e25; }
+
+/* Comic titles: ink on the accent marker plaque, both themes.
+   Marker now covers the full glyph height so no part of the
+   title sits ink-on-dark or white-on-lemon. */
+.comic-title, .comic-title *,
+html[data-theme="light"] .comic-title, html[data-theme="light"] .comic-title *,
+html:not([data-theme="light"]) .comic-title, html:not([data-theme="light"]) .comic-title *,
+.paper-panel .comic-title, .paper-panel .comic-title *,
+.dark-panel .comic-title, .dark-panel .comic-title *,
+.page-heading .comic-title, .page-heading .comic-title *,
+.glc-half .comic-title, .teaser-dark .comic-title,
+.commentary-modal .comic-title, .commentary-modal .comic-title *,
+.password-page .comic-title, .programme-intro .comic-title,
+.player-stats-section .comic-title, .scorer-title .comic-title,
+.viewer-page .comic-title, .internal-match-card .comic-title {
+  color: var(--accent-ink) !important;
+  -webkit-text-stroke: 0 !important;
+  text-shadow: none !important;
+}
+.comic-title::before {
+  top: 4% !important; height: 92% !important;
+  left: -.05em !important; right: -.08em !important;
+  background: var(--accent) !important;
+}
+.commentary-modal .comic-title::before, .password-page .comic-title::before,
+.programme-intro .comic-title::before { background: var(--blue) !important; }
+
+/* Questionnaire hero/success plaque: solid ink on cream */
+.registration-hero-copy .comic-title, .registration-hero-copy .comic-title *,
+.registration-success .comic-title, .registration-success .comic-title * {
+  color: #17140f !important; -webkit-text-stroke: 0 !important; text-shadow: none !important;
+}
+.registration-hero-copy .comic-title, .registration-success .comic-title { background: #fffdf5 !important; }
+
+/* Section headers on pastel tones: ink heading, soft-ink subtitle */
+.registration-page .registration-section-heading,
+.registration-page .registration-section-heading *,
+.registration-section-heading-copy, .registration-section-heading-copy * {
+  color: var(--on-pastel) !important; text-shadow: none !important;
+}
+.registration-page .registration-section-heading p { color: var(--on-pastel-soft) !important; }
+.registration-section-mark { background: #fffdf5 !important; color: #17140f !important; }
+
+/* Progress badge + submit on yellow/accent */
+.registration-progress, .registration-progress *,
+.registration-submit-button, .registration-submit-button *,
+.comic-button.primary, .comic-button.primary *,
+.comic-button.secondary, .comic-button.secondary *,
+.comic-button.tertiary, .comic-button.tertiary * {
+  color: var(--accent-ink) !important; text-shadow: none !important;
+}
+
+/* Settings: selected mode, swatches, colour label, % bubble */
+.theme-mode-option.selected, .theme-mode-option.selected *,
+.theme-swatch, .theme-swatch *, .theme-swatch.selected, .theme-swatch.selected *,
+.theme-color-heading, .theme-color-heading b,
+.text-size-range-label b:nth-child(2) {
+  color: var(--accent-ink) !important; text-shadow: none !important;
+}
+.text-size-range-label b:nth-child(2) { background: #fff8e9 !important; }
+.theme-color-heading b { background: var(--accent); padding: 3px 8px; border: 2px solid var(--line); }
+
+/* Settings headings: normal tracking/leading, no overlap */
+.settings-card .comic-title, .utility-page .page-heading .comic-title {
+  letter-spacing: -.01em !important; line-height: .98 !important;
+}
+.settings-card .comic-title {
+  font-size: clamp(calc(34px * var(--text-scale)), calc(4vw * var(--text-scale)), calc(48px * var(--text-scale))) !important;
+  margin: 10px 0 14px !important; max-width: 100%;
+}
+.settings-card .panel-kicker { letter-spacing: .12em; }
+
+/* Site-wide accent/pastel/cream surfaces audited for white text */
+.nav-link.active, .nav-link:hover, .nav-link.active *, .nav-link:hover *,
+.theme-quick-toggle, .landing-kicker, .landing-sticker, .landing-enter, .landing-enter *,
+.registration-hero-tags span, .registration-hero-tags span *,
+.analysis-tabs button.active, .analysis-tabs button:hover,
+.registration-dashboard-tabs button.active, .registration-dashboard-tabs button.active *,
+.status, .score-state, .live-chip, .economy-stamp, .role-tag,
+.expand-button, .central-scorecard-button, .admin-status,
+.registration-art-burst, .calendar-instruction-icon,
+.registration-calendar-day.is-selected, .registration-calendar-day:hover,
+.registration-choice-row label.is-active, .registration-choice-row label.is-active *,
+.registration-time-options label.is-active, .registration-time-options label.is-active *,
+.registration-check-grid label.is-active, .registration-check-grid label.is-active *,
+.registration-policy-banner, .registration-policy-banner *,
+.ball-mark, .active-player, .active-player *, .bowler-box, .bowler-box *,
+.bowler-feature, .bowler-feature *, .retirement-note,
+.dismissed-option.selected, .dismissed-option:hover,
+.player-pick:hover:not(:disabled), .player-pick:hover:not(:disabled) *,
+.run-key, .run-key *, .new-batsman-modal .modal-heading, .new-batsman-modal .modal-heading *,
+.bowler-modal .modal-heading, .bowler-modal .modal-heading *,
+.drafts-half, .drafts-half *, .internal-match-card::before,
+.registration-dashboard-tabs button span {
+  color: var(--accent-ink) !important; text-shadow: none !important;
+}
+/* Amber approve button: ink text instead of low-contrast white */
+.registration-button.approve { background: #f2b33d !important; color: #17140f !important; }

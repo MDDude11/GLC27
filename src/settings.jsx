@@ -33,6 +33,25 @@ export default function SettingsPage() {
 
   useEffect(() => { applySettingsToDocument(settings); }, []);
 
+  // Keep the picker in sync when the theme changes elsewhere: topbar
+  // quick toggle (same tab, custom event), another tab (storage), or
+  // the device theme while in System mode (media query).
+  useEffect(() => {
+    const sync = () => setThemeMode(getThemeMode());
+    const onStorage = (event) => { if (event.key === THEME_KEY) sync(); };
+    const media = window.matchMedia("(prefers-color-scheme: light)");
+    const onSystemChange = () => { if (getThemeMode() === "system") { applyThemeMode("system"); sync(); } };
+    sync();
+    window.addEventListener("glt-theme-changed", sync);
+    window.addEventListener("storage", onStorage);
+    media.addEventListener?.("change", onSystemChange);
+    return () => {
+      window.removeEventListener("glt-theme-changed", sync);
+      window.removeEventListener("storage", onStorage);
+      media.removeEventListener?.("change", onSystemChange);
+    };
+  }, []);
+
   return <SiteFrame active="settings">
     <main className="section-wrap page-section utility-page">
       <div className="page-heading"><div><p className="eyebrow">GLC27 / SETTINGS</p><ComicTitle>Set your <i>look.</i></ComicTitle></div></div>
