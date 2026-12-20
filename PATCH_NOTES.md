@@ -310,3 +310,11 @@ The build previously labelled v21 was formally treated as v20.
 - Theme sync fix: `applyThemeMode` broadcasts a same-tab `glt-theme-changed` event; the Settings theme picker and topbar toggle listen to it plus storage (other tabs) and device theme changes in System mode, so the picker always reflects the current mode.
 - Site-wide audit of white text on accent/pastel/cream fills (nav, buttons, pills, calendar/choice selected states, modal headings, dashboard tabs/badge, amber Approve button) switched to dark ink; white remains only on genuinely dark/red/green/blue surfaces.
 - Refreshed the service-worker cache identifier for v23.9.3. No backend or paid services; Firebase remains on the free Spark plan.
+
+## v23.9.4 — Targeted contrast fix (cascade root cause)
+
+- Root cause: higher-specificity dark-mode rules beat the v23.9.3 overrides — `html:not([data-theme="light"]) .paper-panel .comic-title` (white) outranked `.paper-panel .comic-title`, and `.paper-panel p` outranked the questionnaire subtitle rule. Fixed those winning rules at source instead of appending more overrides.
+- Settings card headings (`.settings-card-title`: Theme, Text size, Compact mode, Reduce motion, Sound effects, Click vibration) are dark ink `#17140f` on the accent plaque in both themes, with letter-spacing `.01em` and line-height `1.02` so glyphs no longer overlap.
+- Questionnaire section subtitles (new explicit `.registration-section-subtitle` class) are soft dark ink `#352e25` on pastel section tones in both themes; the dark paper-panel paragraph rule now excludes them.
+- Settings "Comic colour" label uses the theme text colour on the card surface (readable in both themes); only the value chip stays dark ink on accent.
+- Refreshed the service-worker cache identifier for v23.9.4. No backend or paid services; Firebase remains on the free Spark plan.
