@@ -291,17 +291,68 @@ async function loadFirebaseAuth() {
 }
 
 
+let registrationAppCheckInFlight = null;
+
+function registrationAppCheckFailure(error) {
+  const code = String(error?.code || "");
+  const message = String(error?.message || "");
+
+  console.error("[GLC27] App Check verification failed.", {
+    code: code || "unknown",
+    message,
+    host: window.location.hostname,
+    provider: "reCAPTCHA Enterprise"
+  }, error);
+
+  if (code === "appCheck/throttled") {
+    return new Error("Secure verification has been temporarily paused after an earlier failure. Reopen the form and try again, or use another browser or device.");
+  }
+
+  if (code === "appCheck/recaptcha-error") {
+    return new Error("Secure verification could not complete in this browser. Your application has not been submitted. Try opening the form directly in Chrome or Safari and temporarily disable content blockers or VPN.");
+  }
+
+  if (code === "appCheck/fetch-status-error" || /recaptcha|site.?key|domain/i.test(message)) {
+    return new Error("Google could not verify this website. Your application has not been submitted. Please retry; if the problem continues, contact the organisers.");
+  }
+
+  return new Error(message || "The secure registration check could not be completed. Please try again.");
+}
+
 async function ensureRegistrationAppCheck() {
   const localHost = ["localhost", "127.0.0.1"].includes(window.location.hostname);
   if (localHost) return null;
 
-  const firebase = await loadFirebase();
-  if (!firebase.appCheck || !firebase.getAppCheckToken) {
-    throw new Error("Registration security is not configured. Please contact the organisers.");
+  const siteKey = String(import.meta.env?.VITE_FIREBASE_APPCHECK_SITE_KEY || "").trim();
+  if (!siteKey) {
+    throw new Error("Registration security is not configured for this website. Please contact the organisers.");
   }
-  const token = await firebase.getAppCheckToken(firebase.appCheck);
-  if (!token?.token) throw new Error("The registration security check could not be completed. Please try again.");
-  return token.token;
+
+  try {
+    const firebase = await loadFirebase();
+    if (!firebase.appCheck || !firebase.getAppCheckToken) {
+      throw new Error("Firebase App Check could not be initialised. Please contact the organisers.");
+    }
+    const token = await firebase.getAppCheckToken(firebase.appCheck);
+    if (!token?.token) throw new Error("Firebase returned an empty App Check token.");
+    return token.token;
+  } catch (error) {
+    throw registrationAppCheckFailure(error);
+  }
+}
+
+// Warm the App Check token while the applicant fills in the form. Simultaneous
+// preflight calls share one request; Firebase SDK auto-refresh remains enabled.
+export function prepareRegistrationSecurity() {
+  const localHost = ["localhost", "127.0.0.1"].includes(window.location.hostname);
+  if (localHost) return Promise.resolve(null);
+  if (registrationAppCheckInFlight) return registrationAppCheckInFlight;
+
+  const pending = ensureRegistrationAppCheck();
+  registrationAppCheckInFlight = pending;
+  return pending.finally(() => {
+    if (registrationAppCheckInFlight === pending) registrationAppCheckInFlight = null;
+  });
 }
 
 function registrationPath(registrationId) {
@@ -314,7 +365,7 @@ export async function submitFirebaseRegistration(record) {
   if (!record?.id || record.id !== String(record.id).toUpperCase()) throw new Error("Invalid registration reference.");
   if (record.status !== "pending" || record.schemaVersion !== 1) throw new Error("Invalid registration record.");
   if (!record.pdfBase64 || !record.pdfSha256 || !record.pdfSizeBytes) throw new Error("The registration PDF archive is incomplete.");
-  await ensureRegistrationAppCheck();
+  await prepareRegistrationSecurity();
   const { database, ref, update } = await loadFirebase();
   const { pdfBase64, ...metadata } = record;
   const pdfRecord = {
@@ -340,7 +391,7 @@ export async function getFirebaseRegistrationPdf(registrationId) {
   if (!/^[A-Z0-9-]{8,80}$/.test(id)) throw new Error("Invalid registration reference.");
   const { auth } = await loadFirebaseAuth();
   if (!isAdminUser(auth.currentUser)) throw new Error("Administrator sign-in is required to access registration PDFs.");
-  await ensureRegistrationAppCheck();
+  await prepareRegistrationSecurity();
   const { database, ref, get } = await loadFirebase();
   const snapshot = await get(ref(database, `registrationPdfs/${id}`));
   if (!snapshot.exists()) throw new Error("The original PDF is not present in the registration archive.");
@@ -352,7 +403,7 @@ export async function getFirebaseRegistrationPdf(registrationId) {
 export async function listFirebaseRegistrations() {
   const { auth } = await loadFirebaseAuth();
   if (!isAdminUser(auth.currentUser)) throw new Error("Administrator sign-in is required to view registrations.");
-  await ensureRegistrationAppCheck();
+  await prepareRegistrationSecurity();
   const { database, ref, get } = await loadFirebase();
   const snapshot = await get(ref(database, "registrations"));
   return snapshot.exists() ? (snapshot.val() || {}) : {};
@@ -361,7 +412,7 @@ export async function listFirebaseRegistrations() {
 export async function subscribeFirebaseRegistrations(onRegistrations, onError) {
   const { auth } = await loadFirebaseAuth();
   if (!isAdminUser(auth.currentUser)) throw new Error("Administrator sign-in is required to view registrations.");
-  await ensureRegistrationAppCheck();
+  await prepareRegistrationSecurity();
   const { database, ref, onValue } = await loadFirebase();
   return onValue(
     ref(database, "registrations"),
@@ -375,7 +426,7 @@ export async function updateFirebaseRegistrationReview(registrationId, { status,
   if (!isAdminUser(auth.currentUser)) throw new Error("Administrator sign-in is required to update registrations.");
   if (!["pending", "approved", "rejected", "changes_requested"].includes(status)) throw new Error("Invalid registration status.");
   if (String(adminNotes).length > 1000) throw new Error("Admin notes must be 1,000 characters or fewer.");
-  await ensureRegistrationAppCheck();
+  await prepareRegistrationSecurity();
   const { database, ref, update } = await loadFirebase();
   await update(ref(database, registrationPath(registrationId)), {
     status,

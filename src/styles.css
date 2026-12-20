@@ -3629,3 +3629,20 @@ html:not([data-theme="light"]) .registration-delivery-fallback { background: #42
   .admin-registration-preview { padding:7px; }
   .admin-registration-preview-panel { width:100%; height:94vh; }
 }
+
+
+/* Registration App Check preflight: high-contrast failure guidance. */
+.registration-security-warning { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; margin:14px 0; padding:14px 16px; border:2px solid #9b2c24; border-radius:10px; background:#fff1ed; color:#5f1712; box-shadow:3px 3px 0 #9b2c24; }
+.registration-security-warning > div { min-width:0; }
+.registration-security-warning strong { display:block; color:#5f1712; font-size:13px; font-weight:900; }
+.registration-security-warning p { margin:5px 0 0; color:#5f1712; font-size:12px; line-height:1.55; }
+.registration-security-warning button { flex:0 0 auto; min-height:42px; padding:8px 12px; border:2px solid #5f1712; border-radius:7px; background:#5f1712; color:#fff; font-family:inherit; font-size:11px; font-weight:800; cursor:pointer; }
+.registration-security-warning button:disabled { opacity:.65; cursor:wait; }
+@media (max-width:600px) {
+  .registration-security-warning { flex-direction:column; padding:12px; }
+  .registration-security-warning button { width:100%; min-height:46px; }
+}
+html:not([data-theme="light"]) .registration-security-warning { border-color:#ff9a8b; background:#3b1718; color:#ffe6e1; box-shadow:3px 3px 0 #ff9a8b; }
+html:not([data-theme="light"]) .registration-security-warning strong,
+html:not([data-theme="light"]) .registration-security-warning p { color:#ffe6e1; }
+html:not([data-theme="light"]) .registration-security-warning button { border-color:#ffb3a8; background:#ffb3a8; color:#351010; }

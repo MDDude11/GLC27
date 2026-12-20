@@ -10,7 +10,7 @@ import {
   registrationPdfFilename,
   MAX_REGISTRATION_PDF_BYTES
 } from "./registration-pdf.js";
-import { submitFirebaseRegistration } from "./firebase.js";
+import { prepareRegistrationSecurity, submitFirebaseRegistration } from "./firebase.js";
 
 const TOURNAMENT_YEAR = 2027;
 const OPEN_TEXT_LIMIT = 500;
@@ -202,6 +202,44 @@ export default function QuestionnairePage() {
   const [submission, setSubmission] = useState(null);
   const [saving, setSaving] = useState(false);
   const [deliveryStatus, setDeliveryStatus] = useState("");
+  const [securityIssue, setSecurityIssue] = useState("");
+  const [securityRetrying, setSecurityRetrying] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const warmSecurity = async () => {
+      try {
+        await prepareRegistrationSecurity();
+        if (active) setSecurityIssue("");
+      } catch (error) {
+        console.warn("[GLC27] Registration security preflight failed.", error);
+        if (active) setSecurityIssue(error.message || "Secure verification could not be prepared.");
+      }
+    };
+    void warmSecurity();
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") void warmSecurity();
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+    window.addEventListener("focus", handleVisibility);
+    return () => {
+      active = false;
+      document.removeEventListener("visibilitychange", handleVisibility);
+      window.removeEventListener("focus", handleVisibility);
+    };
+  }, []);
+
+  const retryRegistrationSecurity = async () => {
+    setSecurityRetrying(true);
+    setSecurityIssue("");
+    try {
+      await prepareRegistrationSecurity();
+    } catch (error) {
+      setSecurityIssue(error.message || "Secure verification could not be prepared.");
+    } finally {
+      setSecurityRetrying(false);
+    }
+  };
 
   const update = (id, value) => {
     setAnswers((current) => ({ ...current, [id]: value }));
@@ -518,6 +556,10 @@ export default function QuestionnairePage() {
             <Field id="reg-other-notes" label="Anything else the organisers should know?" help={`Optional — ${ADDITIONAL_NOTES_LIMIT.toLocaleString("en-IN")} characters maximum.`}><textarea id="reg-other-notes" rows="3" value={answers.otherNotes || ""} onChange={(event) => update("otherNotes", event.target.value)} maxLength={ADDITIONAL_NOTES_LIMIT} placeholder="Additional information (optional)..." /></Field>
           </section>
 
+          {securityIssue && !submitted && <div className="registration-security-warning" role="alert">
+            <div><strong>Secure verification needs attention</strong><p>{securityIssue}</p></div>
+            <button type="button" onClick={retryRegistrationSecurity} disabled={securityRetrying}>{securityRetrying ? "Checking…" : "Retry security check"}</button>
+          </div>}
           {status && <p className="registration-form-status" role="alert">{status}</p>}
           {submission && deliveryStatus && !submitted && <div className="registration-delivery-fallback" role="alert"><p>{deliveryStatus}</p><button type="button" className="comic-button secondary" onClick={downloadPdf}>Download registration PDF ↓</button></div>}
           <div className="registration-submit-bar">
