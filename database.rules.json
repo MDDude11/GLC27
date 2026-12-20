@@ -44,7 +44,7 @@
           ".validate": "newData.isString() && newData.val().length <= 40"
         },
         "status": {
-          ".validate": "newData.isString() && newData.val().matches(/^(pending|approved|rejected|changes_requested)$/)"
+          ".validate": "newData.isString() && newData.val().matches(/^(pending|approved|accepted|rejected|changes_requested)$/)"
         },
         "playerName": {
           ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 120"
@@ -186,6 +186,9 @@
         },
         "playerId": {
           ".validate": "newData.isString() && newData.val().matches(/^GLC27-PLY-[A-Z0-9]{8,20}$/)"
+        },
+        "temporaryPlayerId": {
+          ".validate": "newData.isString() && newData.val().matches(/^GLC27-TMP-[A-Z0-9]{8,20}$/)"
         }
       }
     },
@@ -240,7 +243,7 @@
       ".write": "auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true",
       "$registrationId": {
         "$eventId": {
-          ".validate": "newData.hasChildren(['eventId','applicationId','action','toStatus','actor','timestamp']) && newData.child('eventId').val() == $eventId && newData.child('applicationId').val().matches(/^GLC27-APP-[A-Z0-9]{8,20}$/) && newData.child('action').val().matches(/^(approved|rejected|changes_requested|reviewed)$/) && newData.child('toStatus').val().matches(/^(pending|approved|rejected|changes_requested)$/) && newData.child('actor').val() == 'manaansh2@gmail.com' && newData.child('timestamp').isNumber()"
+          ".validate": "newData.hasChildren(['eventId','applicationId','action','toStatus','actor','timestamp']) && newData.child('eventId').val() == $eventId && newData.child('applicationId').val().matches(/^GLC27-APP-[A-Z0-9]{8,20}$/) && newData.child('action').val().matches(/^(approved|accepted|rejected|changes_requested|reviewed)$/) && newData.child('toStatus').val().matches(/^(pending|approved|accepted|rejected|changes_requested)$/) && newData.child('actor').val() == 'manaansh2@gmail.com' && newData.child('timestamp').isNumber()"
         }
       }
     }

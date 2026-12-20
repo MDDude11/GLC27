@@ -280,3 +280,14 @@ The build previously labelled v21 was formally treated as v20.
 - Retained the App Check preflight fix and opt-in Firebase emulator configuration.
 - Updated the registration PDF header to include Application ID and registration number.
 - Refreshed the service-worker cache identifier for v23.9.0.
+
+## v23.9.1 — Two-step approval and dashboard readability
+
+- Split the registration decision into two steps: **Approve** issues a temporary Player ID (`GLC27-TMP-*`) and keeps the application in Applications while details are confirmed; **Accept** issues the final permanent Player ID (`GLC27-PLY-*`, same suffix) and moves the player into the Accepted players directory. Accept requires approval first.
+- Added admin contact buttons on each application: prefilled email, phone call and WhatsApp for the player, plus guardian call/WhatsApp, using the details from the form. No backend, email service or paid Firebase plan is involved; messages open in the admin's own apps.
+- Request changes remains a manual organiser marker with internal notes; it does not message the player automatically.
+- Search and CSV export now include the temporary ID; overview metrics separate approved-awaiting-acceptance from accepted players; audit trail records approval and acceptance separately with both IDs.
+- Records approved under v23.9.0 that already hold a permanent Player ID keep it and appear in the Accepted players directory.
+- Registration dashboard restyled into the organiser workspace design language (comic panels, hard shadows, site accent tokens) with larger, higher-contrast text throughout.
+- Database rules: additive only (`accepted` status/audit action, `temporaryPlayerId` validation); deployable before the site. Firebase stays on the free Spark plan.
+- Refreshed the service-worker cache identifier for v23.9.1.
