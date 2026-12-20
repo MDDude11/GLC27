@@ -387,6 +387,8 @@ export async function lookupRegistrationStatus(identifier, email) {
     const snap = await get(ref(database, `registrationStatusLookup/${id}`));
     if (!snap.exists()) return null;
     applicationId = snap.val();
+  } else if (/^GLC27-2027-[A-Z0-9]+-([A-Z0-9]{8,20})$/.test(id)) {
+    applicationId = `GLC27-APP-${id.split("-").at(-1)}`;
   } else if (!/^GLC27-APP-[A-Z0-9]{8,20}$/.test(id)) {
     throw new Error("Enter your Application ID or registration number.");
   }
@@ -425,7 +427,7 @@ export async function submitFirebaseRegistration(record) {
   await prepareRegistrationSecurity();
   const email = record.playerEmail || record.answers?.email || "";
   const existing = await checkRegistrationDuplicate(email);
-  if (existing) throw new Error("This email is already registered. Check your status below, or message the organisers if something's wrong.");
+  if (existing) { const dup = new Error("This email is already registered. Check your status below, or message the organisers if something's wrong."); dup.code = "duplicate-email"; throw dup; }
   const emailHash = await registrationEmailHash(email);
   const { database, ref, update } = await loadFirebase();
   const { pdfBase64, ...metadata } = record;

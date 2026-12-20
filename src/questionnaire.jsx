@@ -427,7 +427,7 @@ export default function QuestionnairePage() {
       setDeliveryStatus("Saved. Keep your Application ID safe.");
     } catch (error) {
       console.error("Registration archive submission failed.", error);
-      if (localSubmission) {
+      if (localSubmission && error.code !== "duplicate-email") {
         setDeliveryStatus("Your PDF is ready to download, but the registration has not been confirmed as saved. Please download the PDF and contact the organisers.");
       }
       setStatus(error.message || "Your registration could not be saved. Please try again.");
@@ -475,7 +475,7 @@ export default function QuestionnairePage() {
         <span className="panel-kicker">GLC27 / REGISTRATION</span>
         <ComicTitle as="h2">Registration submitted.</ComicTitle>
         <p>{submission ? "You are in. Download your PDF and keep your Application ID safe." : "Thank you. Your response has been received."}</p>
-        {submission && <div className="registration-success-meta"><span>REGISTRATION REFERENCE</span><strong>{submission.id}</strong><span>DELIVERY</span><strong>Saved to the admin archive</strong></div>}
+        {submission && <div className="registration-success-meta"><span>APPLICATION ID</span><strong>{submission.applicationId}</strong><span>REGISTRATION NO.</span><strong>{submission.registrationNumber}</strong><span>Use these with your email to check your status above.</span></div>}
         <div className="registration-success-actions">
           {submission && <button className="comic-button primary" type="button" onClick={downloadPdf}>Download PDF ↓</button>}
           <button className="comic-button registration-new-button" type="button" onClick={startAnother}>Start another registration</button>
