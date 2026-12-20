@@ -1,4 +1,4 @@
-const CACHE = "glc27-v23.8.7-shell-v1";
+const CACHE = "glc27-v23.9.0-registration-dashboard-v1";
 const BASE = new URL("./", self.registration.scope).pathname;
 const NAVIGATION_TIMEOUT_MS = 3500;
 const LOCAL_PAGES = [
