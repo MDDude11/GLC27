@@ -1,3 +1,11 @@
+# v23.9.5 — Status lookup, one form per email, plainer words
+
+- Players can check their status with Application ID + email.
+- One registration per email.
+- Dashboard flags new applications; message buttons match the decision (approve / accept / fix / not selected).
+- Copy trimmed across the site. Countdown and a small celebration added.
+- README cut to the basics; organiser notes now live in the dashboard.
+
 # v23.8.7 — Private registration archive and PDF integrity
 
 - Replaced the paid Cloud Functions email workflow with direct, validated Firebase Realtime Database registration storage.

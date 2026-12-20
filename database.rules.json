@@ -246,6 +246,54 @@
           ".validate": "newData.hasChildren(['eventId','applicationId','action','toStatus','actor','timestamp']) && newData.child('eventId').val() == $eventId && newData.child('applicationId').val().matches(/^GLC27-APP-[A-Z0-9]{8,20}$/) && newData.child('action').val().matches(/^(approved|accepted|rejected|changes_requested|reviewed)$/) && newData.child('toStatus').val().matches(/^(pending|approved|accepted|rejected|changes_requested)$/) && newData.child('actor').val() == 'manaansh2@gmail.com' && newData.child('timestamp').isNumber()"
         }
       }
+    },
+    "registrationStatus": {
+      ".write": "auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true",
+      "$applicationId": {
+        ".read": true,
+        ".write": "(auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true) || (!data.exists() && newData.exists() && newData.child('applicationId').val() == $applicationId && newData.child('status').val() == 'pending' && !newData.hasChild('playerId') && !newData.hasChild('temporaryPlayerId'))",
+        ".validate": "newData.hasChildren(['applicationId','registrationNumber','emailHash','status','submittedAt']) && newData.child('applicationId').val() == $applicationId",
+        "applicationId": {
+          ".validate": "newData.isString() && newData.val().matches(/^GLC27-APP-[A-Z0-9]{8,20}$/)"
+        },
+        "registrationNumber": {
+          ".validate": "newData.isString() && newData.val().matches(/^GLC[A-Z]{2}[0-9]{4}27-[A-Z]{2}-[0-9]{3}$/)"
+        },
+        "emailHash": {
+          ".validate": "newData.isString() && newData.val().matches(/^[a-f0-9]{64}$/)"
+        },
+        "status": {
+          ".validate": "newData.isString() && newData.val().matches(/^(pending|approved|accepted|rejected|changes_requested)$/)"
+        },
+        "submittedAt": {
+          ".validate": "newData.isNumber() && newData.val() > 0"
+        },
+        "temporaryPlayerId": {
+          ".validate": "newData.isString() && newData.val().matches(/^GLC27-TMP-[A-Z0-9]{8,20}$/)"
+        },
+        "playerId": {
+          ".validate": "newData.isString() && newData.val().matches(/^GLC27-PLY-[A-Z0-9]{8,20}$/)"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "registrationEmailIndex": {
+      ".write": "auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true",
+      "$emailHash": {
+        ".read": true,
+        ".write": "(auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true) || (!data.exists() && newData.exists() && $emailHash.matches(/^[a-f0-9]{64}$/) && newData.isString() && newData.val().matches(/^GLC27-APP-[A-Z0-9]{8,20}$/))",
+        ".validate": "newData.isString() && newData.val().matches(/^GLC27-APP-[A-Z0-9]{8,20}$/)"
+      }
+    },
+    "registrationStatusLookup": {
+      ".write": "auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true",
+      "$registrationNumber": {
+        ".read": true,
+        ".write": "(auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true) || (!data.exists() && newData.exists() && $registrationNumber.matches(/^GLC[A-Z]{2}[0-9]{4}27-[A-Z]{2}-[0-9]{3}$/) && newData.isString() && newData.val().matches(/^GLC27-APP-[A-Z0-9]{8,20}$/))",
+        ".validate": "newData.isString() && newData.val().matches(/^GLC27-APP-[A-Z0-9]{8,20}$/)"
+      }
     }
   }
 }
