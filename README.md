@@ -246,3 +246,9 @@ GitHub Pages can serve the Vite build output from `dist`; Firebase Hosting uses 
 - Made modal closing consistent: every shared modal responds to Escape, and long release-note content keeps its close control in a sticky header while the body scrolls independently.
 - Refined the About page so `THE DRAFTS` is the section kicker and `The official player evaluation point` is the main heading, matching the hierarchy of `The Official Tournament`.
 - Added a deterministic project lint gate backed by the TypeScript parser and wired it ahead of the production build in GitHub Actions. This release does not claim third-party ESLint coverage because the environment cannot install new registry packages during offline validation.
+
+## Registration Control Room v23.9.0
+
+The organiser registration workspace now includes Overview, Applications, Approved Players, PDF Archive and Audit Trail sections. It supports Application ID / Player ID / registration-number search, review decisions, internal notes, CSV exports, verified PDF preview/download and administrative review history.
+
+Application IDs are created at submission. Player IDs are issued only on first approval and remain permanent if the application is later re-reviewed. The updated Realtime Database rules are in `database.rules.json`; GitHub Pages deployment does not deploy database rules. Review and deploy those rules separately before relying on Player ID indexing and audit writes. App Check enforcement remains a separate Firebase setting and is not enabled by this release.

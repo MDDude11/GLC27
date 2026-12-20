@@ -266,3 +266,17 @@ The build previously labelled v21 was formally treated as v20.
 - Added a two-second offline-state grace period to suppress transient connection banners during page startup and network handover.
 - Moved Firebase Auth, Database and Functions emulator setup into the local development workflow; bumped PWA cache version.
 - Removed obsolete password references from deployment documentation and CI configuration.
+
+
+## v23.9.0 — Registration Control Room
+
+- Replaced the basic registration archive panel with a responsive organiser dashboard: Overview, Applications, Approved Players, PDF Archive and Audit Trail.
+- Added permanent Application IDs at submission and permanent Player IDs on first approval.
+- Added search across Application ID, Player ID, registration number, application reference, applicant name, email and team; status filtering, sorting, pagination and CSV exports.
+- Added one-click approve, reject and request-changes actions with internal notes and reviewer metadata.
+- Added administrative audit events for review decisions and a derived initial submission event.
+- Preserved verified PDF preview/download and SHA-256 checks.
+- Added admin-only Firebase paths for Player ID indexing and review audit history; database rules are included for separate review/deployment.
+- Retained the App Check preflight fix and opt-in Firebase emulator configuration.
+- Updated the registration PDF header to include Application ID and registration number.
+- Refreshed the service-worker cache identifier for v23.9.0.

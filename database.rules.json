@@ -26,10 +26,13 @@
       ".read": "auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true",
       ".write": "auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true",
       "$registrationId": {
-        ".write": "!data.exists() && newData.exists() && newData.child('id').val() == $registrationId && newData.child('schemaVersion').val() == 1 && newData.child('status').val() == 'pending' && newData.child('pdfEncoding').val() == 'base64' && newData.child('pdfContentType').val() == 'application/pdf' && newData.child('pdfSizeBytes').isNumber() && newData.child('pdfSizeBytes').val() > 0 && newData.child('pdfSizeBytes').val() <= 1048576 && newData.child('pdfSha256').isString() && newData.child('pdfSha256').val().matches(/^[a-f0-9]{64}$/) && newData.child('playerName').isString() && newData.child('playerName').val().length > 0 && newData.child('playerName').val().length <= 120 && newData.child('playerEmail').isString() && newData.child('playerEmail').val().length <= 254 && newData.child('answers').child('name').isString() && newData.child('answers').child('email').isString() && newData.child('answers').child('availabilityDates').hasChildren() && (newData.child('answers').child('played2026').val() == 'No' || (newData.child('answers').child('teamName').isString() && newData.child('answers').child('teamName').val().matches(/^(AIY|NTV|ANA|YAM|MAP)$/))) && (newData.child('answers').child('availabilityTimeMode').val() != 'time-range' || (newData.child('answers').child('dateAvailabilityDetails').isString() && newData.child('answers').child('dateAvailabilityDetails').val().length > 0)) && (newData.child('answers').child('committeeInterest').val() == 'No' || (newData.child('answers').child('committeeAreas').hasChildren() && newData.child('answers').child('committeeEveryMatchDay').val() == 'Yes' && newData.child('answers').child('committeeNotice24Hours').val() == 'Yes')) && newData.child('answers').child('acceptsAvailabilityPolicy').val() == true && newData.child('answers').child('confirmsAccuracy').val() == true && newData.child('answers').child('understandsSelection').val() == true && newData.child('answers').child('contactConsent').val() == true && newData.child('registrationNumber').isString() && newData.child('registrationNumber').val().matches(/^GLC[A-Z]{2}[0-9]{4}27-[A-Z]{2}-[0-9]{3}$/)",
-        ".validate": "newData.hasChildren(['id','schemaVersion','submittedAt','submittedAtIso','status','playerName','playerEmail','registrationNumber','answers','pdfEncoding','pdfContentType','pdfSizeBytes','pdfSha256'])",
+        ".write": "!data.exists() && newData.exists() && newData.child('id').val() == $registrationId && newData.child('applicationId').isString() && newData.child('applicationId').val().matches(/^GLC27-APP-[A-Z0-9]{8,20}$/) && newData.child('registrationNumber').isString() && newData.child('registrationNumber').val().matches(/^GLC[A-Z]{2}[0-9]{4}27-[A-Z]{2}-[0-9]{3}$/) && newData.child('schemaVersion').val() == 1 && newData.child('status').val() == 'pending' && newData.child('pdfEncoding').val() == 'base64' && newData.child('pdfContentType').val() == 'application/pdf' && newData.child('pdfSizeBytes').isNumber() && newData.child('pdfSizeBytes').val() > 0 && newData.child('pdfSizeBytes').val() <= 1048576 && newData.child('pdfSha256').isString() && newData.child('pdfSha256').val().matches(/^[a-f0-9]{64}$/) && newData.child('playerName').isString() && newData.child('playerName').val().length > 0 && newData.child('playerName').val().length <= 120 && newData.child('playerEmail').isString() && newData.child('playerEmail').val().length <= 254 && newData.child('answers').child('name').isString() && newData.child('answers').child('email').isString() && newData.child('answers').child('availabilityDates').hasChildren() && (newData.child('answers').child('played2026').val() == 'No' || (newData.child('answers').child('teamName').isString() && newData.child('answers').child('teamName').val().matches(/^(AIY|NTV|ANA|YAM|MAP)$/))) && (newData.child('answers').child('availabilityTimeMode').val() != 'time-range' || (newData.child('answers').child('dateAvailabilityDetails').isString() && newData.child('answers').child('dateAvailabilityDetails').val().length > 0)) && (newData.child('answers').child('committeeInterest').val() == 'No' || (newData.child('answers').child('committeeAreas').hasChildren() && newData.child('answers').child('committeeEveryMatchDay').val() == 'Yes' && newData.child('answers').child('committeeNotice24Hours').val() == 'Yes')) && newData.child('answers').child('acceptsAvailabilityPolicy').val() == true && newData.child('answers').child('confirmsAccuracy').val() == true && newData.child('answers').child('understandsSelection').val() == true && newData.child('answers').child('contactConsent').val() == true",
+        ".validate": "newData.hasChildren(['id','registrationNumber','schemaVersion','submittedAt','submittedAtIso','status','playerName','playerEmail','answers','pdfEncoding','pdfContentType','pdfSizeBytes','pdfSha256'])",
         "id": {
           ".validate": "newData.isString() && newData.val() == $registrationId"
+        },
+        "registrationNumber": {
+          ".validate": "newData.isString() && newData.val().matches(/^GLC[A-Z]{2}[0-9]{4}27-[A-Z]{2}-[0-9]{3}$/)"
         },
         "schemaVersion": {
           ".validate": "newData.isNumber() && newData.val() == 1"
@@ -178,8 +181,11 @@
         "$other": {
           ".validate": false
         },
-        "registrationNumber": {
-          ".validate": "newData.isString() && newData.val().matches(/^GLC[A-Z]{2}[0-9]{4}27-[A-Z]{2}-[0-9]{3}$/)"
+        "applicationId": {
+          ".validate": "newData.isString() && newData.val().matches(/^GLC27-APP-[A-Z0-9]{8,20}$/)"
+        },
+        "playerId": {
+          ".validate": "newData.isString() && newData.val().matches(/^GLC27-PLY-[A-Z0-9]{8,20}$/)"
         }
       }
     },
@@ -187,8 +193,8 @@
       ".read": "auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true",
       ".write": "auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true",
       "$registrationId": {
-        ".write": "!data.exists() && newData.exists() && newData.child('id').val() == $registrationId && newData.child('pdfEncoding').val() == 'base64' && newData.child('pdfContentType').val() == 'application/pdf' && newData.child('pdfSizeBytes').isNumber() && newData.child('pdfSizeBytes').val() > 0 && newData.child('pdfSizeBytes').val() <= 1048576 && newData.child('pdfBase64').isString() && newData.child('pdfBase64').val().length <= 1398104 && newData.child('pdfSha256').isString() && newData.child('pdfSha256').val().matches(/^[a-f0-9]{64}$/)",
-        ".validate": "newData.hasChildren(['id','pdfEncoding','pdfContentType','pdfSizeBytes','pdfSha256','pdfBase64']) && newData.child('id').val() == $registrationId",
+        ".write": "!data.exists() && newData.exists() && newData.child('id').val() == $registrationId && newData.child('registrationNumber').isString() && newData.child('registrationNumber').val().matches(/^GLC[A-Z]{2}[0-9]{4}27-[A-Z]{2}-[0-9]{3}$/) && newData.child('pdfEncoding').val() == 'base64' && newData.child('pdfContentType').val() == 'application/pdf' && newData.child('pdfSizeBytes').isNumber() && newData.child('pdfSizeBytes').val() > 0 && newData.child('pdfSizeBytes').val() <= 1048576 && newData.child('pdfBase64').isString() && newData.child('pdfBase64').val().length <= 1398104 && newData.child('pdfSha256').isString() && newData.child('pdfSha256').val().matches(/^[a-f0-9]{64}$/)",
+        ".validate": "newData.hasChildren(['id','registrationNumber','pdfEncoding','pdfContentType','pdfSizeBytes','pdfSha256','pdfBase64']) && newData.child('id').val() == $registrationId",
         "id": {
           ".validate": "newData.isString() && newData.val() == $registrationId"
         },
@@ -209,14 +215,33 @@
         },
         "$other": {
           ".validate": false
+        },
+        "registrationNumber": {
+          ".validate": "newData.isString() && newData.val().matches(/^GLC[A-Z]{2}[0-9]{4}27-[A-Z]{2}-[0-9]{3}$/)"
         }
       }
     },
     "registrationNumberIndex": {
       ".read": "auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true",
       "$registrationNumber": {
-        ".write": "!data.exists() && newData.isString() && newData.val().matches(/^[A-Z0-9-]{8,80}$/)",
+        ".write": "!data.exists() && newData.exists() && newData.isString() && newData.val().matches(/^[A-Z0-9-]{8,80}$/)",
         ".validate": "newData.isString() && newData.val().matches(/^[A-Z0-9-]{8,80}$/)"
+      }
+    },
+    "playerIdIndex": {
+      ".read": "auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true",
+      ".write": "auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true",
+      "$playerId": {
+        ".validate": "newData.hasChildren(['playerId','applicationId','registrationId','issuedAt','issuedBy']) && newData.child('playerId').val() == $playerId && newData.child('playerId').val().matches(/^GLC27-PLY-[A-Z0-9]{8,20}$/) && newData.child('applicationId').val().matches(/^GLC27-APP-[A-Z0-9]{8,20}$/) && newData.child('registrationId').isString() && newData.child('issuedAt').isNumber() && newData.child('issuedBy').val() == 'manaansh2@gmail.com'"
+      }
+    },
+    "registrationAuditLogs": {
+      ".read": "auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true",
+      ".write": "auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true",
+      "$registrationId": {
+        "$eventId": {
+          ".validate": "newData.hasChildren(['eventId','applicationId','action','toStatus','actor','timestamp']) && newData.child('eventId').val() == $eventId && newData.child('applicationId').val().matches(/^GLC27-APP-[A-Z0-9]{8,20}$/) && newData.child('action').val().matches(/^(approved|rejected|changes_requested|reviewed)$/) && newData.child('toStatus').val().matches(/^(pending|approved|rejected|changes_requested)$/) && newData.child('actor').val() == 'manaansh2@gmail.com' && newData.child('timestamp').isNumber()"
+        }
       }
     }
   }
