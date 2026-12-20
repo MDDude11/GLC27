@@ -296,7 +296,6 @@ let registrationAppCheckInFlight = null;
 function registrationAppCheckFailure(error) {
   const code = String(error?.code || "");
   const message = String(error?.message || "");
-
   console.error("[GLC27] App Check verification failed.", {
     code: code || "unknown",
     message,
@@ -307,15 +306,12 @@ function registrationAppCheckFailure(error) {
   if (code === "appCheck/throttled") {
     return new Error("Secure verification has been temporarily paused after an earlier failure. Reopen the form and try again, or use another browser or device.");
   }
-
   if (code === "appCheck/recaptcha-error") {
     return new Error("Secure verification could not complete in this browser. Your application has not been submitted. Try opening the form directly in Chrome or Safari and temporarily disable content blockers or VPN.");
   }
-
   if (code === "appCheck/fetch-status-error" || /recaptcha|site.?key|domain/i.test(message)) {
     return new Error("Google could not verify this website. Your application has not been submitted. Please retry; if the problem continues, contact the organisers.");
   }
-
   return new Error(message || "The secure registration check could not be completed. Please try again.");
 }
 
@@ -365,11 +361,13 @@ export async function submitFirebaseRegistration(record) {
   if (!record?.id || record.id !== String(record.id).toUpperCase()) throw new Error("Invalid registration reference.");
   if (record.status !== "pending" || record.schemaVersion !== 1) throw new Error("Invalid registration record.");
   if (!record.pdfBase64 || !record.pdfSha256 || !record.pdfSizeBytes) throw new Error("The registration PDF archive is incomplete.");
+  if (!/^GLC27-APP-[A-Z0-9]{8,20}$/.test(String(record.applicationId || ""))) throw new Error("Invalid application identifier.");
   await prepareRegistrationSecurity();
   const { database, ref, update } = await loadFirebase();
   const { pdfBase64, ...metadata } = record;
   const pdfRecord = {
     id: record.id,
+    registrationNumber: record.registrationNumber,
     pdfEncoding: record.pdfEncoding,
     pdfContentType: record.pdfContentType,
     pdfSizeBytes: record.pdfSizeBytes,
@@ -421,20 +419,82 @@ export async function subscribeFirebaseRegistrations(onRegistrations, onError) {
   );
 }
 
+export async function getFirebaseRegistrationAuditLogs(registrationId) {
+  const id = String(registrationId || "");
+  if (!/^[A-Z0-9-]{8,80}$/.test(id)) throw new Error("Invalid registration reference.");
+  const { auth } = await loadFirebaseAuth();
+  if (!isAdminUser(auth.currentUser)) throw new Error("Administrator sign-in is required to view audit history.");
+  await prepareRegistrationSecurity();
+  const { database, ref, get } = await loadFirebase();
+  const snapshot = await get(ref(database, `registrationAuditLogs/${id}`));
+  return snapshot.exists() ? (snapshot.val() || {}) : {};
+}
+
+function createPlayerId(applicationId) {
+  const suffix = String(applicationId || "").split("-").filter(Boolean).at(-1) || "";
+  if (!/^[A-Z0-9]{8,20}$/.test(suffix)) throw new Error("A valid Application ID is required before issuing a Player ID.");
+  return `GLC27-PLY-${suffix}`;
+}
+
+function createAuditEventId() {
+  const random = globalThis.crypto?.randomUUID?.().replace(/-/g, "").slice(0, 8).toUpperCase()
+    || Math.random().toString(36).slice(2, 10).toUpperCase();
+  return `${Date.now()}-${random}`;
+}
+
 export async function updateFirebaseRegistrationReview(registrationId, { status, adminNotes = "" } = {}) {
+  const id = String(registrationId || "");
+  if (!/^[A-Z0-9-]{8,80}$/.test(id)) throw new Error("Invalid registration reference.");
   const { auth } = await loadFirebaseAuth();
   if (!isAdminUser(auth.currentUser)) throw new Error("Administrator sign-in is required to update registrations.");
   if (!["pending", "approved", "rejected", "changes_requested"].includes(status)) throw new Error("Invalid registration status.");
   if (String(adminNotes).length > 1000) throw new Error("Admin notes must be 1,000 characters or fewer.");
   await prepareRegistrationSecurity();
-  const { database, ref, update } = await loadFirebase();
-  await update(ref(database, registrationPath(registrationId)), {
-    status,
-    adminNotes: String(adminNotes).trim(),
-    reviewedAt: Date.now(),
-    reviewedBy: ADMIN_EMAIL_ADDRESS
-  });
-  return true;
+  const { database, ref, get, update } = await loadFirebase();
+  const recordRef = ref(database, registrationPath(id));
+  const snapshot = await get(recordRef);
+  if (!snapshot.exists()) throw new Error("This application no longer exists in the registration archive.");
+  const current = snapshot.val() || {};
+  const applicationId = current.applicationId || `GLC27-APP-${String(id).split("-").filter(Boolean).at(-1) || "LEGACY"}`;
+  const previousStatus = current.status || "pending";
+  const now = Date.now();
+  const playerId = current.playerId || (status === "approved" ? createPlayerId(applicationId) : "");
+  const eventId = createAuditEventId();
+  const eventAction = status === "approved" ? "approved" : status === "rejected" ? "rejected" : status === "changes_requested" ? "changes_requested" : "reviewed";
+  const updates = {
+    [`${registrationPath(id)}/applicationId`]: applicationId,
+    [`${registrationPath(id)}/status`]: status,
+    [`${registrationPath(id)}/adminNotes`]: String(adminNotes).trim(),
+    [`${registrationPath(id)}/reviewedAt`]: now,
+    [`${registrationPath(id)}/reviewedBy`]: ADMIN_EMAIL_ADDRESS,
+    [`registrationAuditLogs/${id}/${eventId}`]: {
+      eventId,
+      applicationId,
+      playerId: playerId || current.playerId || "",
+      action: eventAction,
+      fromStatus: previousStatus,
+      toStatus: status,
+      actor: ADMIN_EMAIL_ADDRESS,
+      timestamp: now,
+      adminNotes: String(adminNotes).trim()
+    }
+  };
+  if (playerId) {
+    updates[`${registrationPath(id)}/playerId`] = playerId;
+    if (!current.playerId) {
+      updates[`playerIdIndex/${playerId}`] = {
+        playerId,
+        applicationId,
+        registrationId: id,
+        playerName: current.playerName || current.answers?.name || "",
+        playerEmail: current.playerEmail || current.answers?.email || "",
+        issuedAt: now,
+        issuedBy: ADMIN_EMAIL_ADDRESS
+      };
+    }
+  }
+  await update(ref(database), updates);
+  return { saved: true, applicationId, playerId: playerId || current.playerId || "" };
 }
 
 const NOTIFICATIONS_ROOT = "notifications";

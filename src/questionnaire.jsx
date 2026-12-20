@@ -324,6 +324,7 @@ export default function QuestionnairePage() {
       const randomPart = globalThis.crypto?.randomUUID?.().replace(/-/g, "").slice(0, 10).toUpperCase()
         || Math.random().toString(36).slice(2, 12).toUpperCase();
       const id = `GLC27-${TOURNAMENT_YEAR}-${Date.now().toString(36).toUpperCase()}-${randomPart}`;
+      const applicationId = `GLC27-APP-${randomPart}`;
       const nameParts = String(answers.name || "").trim().split(/\s+/).filter(Boolean);
       const initials = ((nameParts[0]?.[0] || "X") + (nameParts.length > 1 ? nameParts[nameParts.length - 1][0] : nameParts[0]?.[1] || "X")).toUpperCase().replace(/[^A-Z]/g, "X");
       const birthYear = String(answers.dob || "").slice(0, 4);
@@ -333,7 +334,7 @@ export default function QuestionnairePage() {
       const suffixDigits = `${random[2] % 10}${random[3] % 10}${random[4] % 10}`;
       const registrationNumber = `GLC${initials}${birthYear}27-${suffixLetters}-${suffixDigits}`;
       const submittedAt = new Date().toISOString();
-      const payload = { id, registrationNumber, submittedAt, year: TOURNAMENT_YEAR, answers: { ...answers } };
+      const payload = { id, applicationId, registrationNumber, submittedAt, year: TOURNAMENT_YEAR, answers: { ...answers } };
       const pdfBytes = buildRegistrationPdf(payload);
       if (pdfBytes.byteLength > MAX_REGISTRATION_PDF_BYTES) {
         throw new Error("Your generated registration PDF exceeds the 1 MB limit. Please shorten the optional written responses and try again.");
@@ -359,6 +360,7 @@ export default function QuestionnairePage() {
       if (!storedAnswers.committeeAreas?.length) delete storedAnswers.committeeAreas;
       const record = {
         id,
+        applicationId,
         registrationNumber,
         schemaVersion: 1,
         submittedAt: Date.now(),

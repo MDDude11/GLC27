@@ -102,8 +102,9 @@ export function buildRegistrationPdf(submission) {
   newPage();
   text("Player registration", { size: 24, bold: true, color: "0.09 0.08 0.07", gap: 31 });
   text("Gala Luxuria Cup 2027", { size: 11, bold: true, color: "0.76 0.18 0.15", gap: 16 });
-  text(`Reference: ${submission?.id || "GLC27"}`, { size: 9, bold: true, color: "0.32 0.29 0.25", gap: 13 });
-  text(`Registration Number: ${submission?.registrationNumber || "Pending"}`, { size: 11, bold: true, color: "0.76 0.18 0.15", gap: 16 });
+  text(`Application ID: ${submission?.applicationId || "Pending assignment"}`, { size: 9, bold: true, color: "0.32 0.29 0.25", gap: 13 });
+  text(`Registration number: ${submission?.registrationNumber || "Pending assignment"}`, { size: 9, bold: true, color: "0.32 0.29 0.25", gap: 13 });
+  text(`Reference: ${submission?.id || "GLC27"}`, { size: 8, color: "0.38 0.35 0.30", gap: 12 });
   text(`Submitted: ${submission?.submittedAt ? new Date(submission.submittedAt).toLocaleString("en-IN") : new Date().toLocaleString("en-IN")}`, { size: 9, color: "0.32 0.29 0.25", gap: 13 });
 
   section("01 / Personal information");

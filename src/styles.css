@@ -3630,19 +3630,190 @@ html:not([data-theme="light"]) .registration-delivery-fallback { background: #42
   .admin-registration-preview-panel { width:100%; height:94vh; }
 }
 
+/* GLC27 Registration Control Room — high-contrast, responsive organiser workspace. */
+.registration-dashboard { --rd-border:var(--line-soft); --rd-panel:var(--surface); --rd-panel-2:var(--surface-2); --rd-strong:var(--text); --rd-muted:var(--text-muted); margin:0 0 34px; padding:22px; border:1px solid var(--rd-border); border-radius:16px; background:var(--rd-panel); color:var(--rd-strong); box-shadow:0 12px 34px rgba(0,0,0,.12); }
+.registration-dashboard * { min-width:0; }
+.registration-dashboard-header { display:flex; align-items:flex-start; justify-content:space-between; gap:20px; padding-bottom:20px; border-bottom:1px solid var(--rd-border); }
+.registration-dashboard-header .comic-title { margin:5px 0 8px; }
+.registration-dashboard-header p { max-width:680px; margin:0; color:var(--rd-muted); font-size:12px; line-height:1.6; }
+.registration-eyebrow { display:block; color:var(--rd-muted); font-family:"Barlow Condensed",sans-serif; font-size:10px; font-weight:900; letter-spacing:.14em; text-transform:uppercase; }
+.registration-header-actions { display:flex; align-items:center; gap:12px; }
+.registration-live-indicator { display:flex; align-items:center; gap:7px; color:var(--rd-muted); font-size:10px; font-weight:800; white-space:nowrap; }
+.registration-live-indicator span { width:8px; height:8px; border-radius:50%; background:#26b56b; box-shadow:0 0 0 4px rgba(38,181,107,.14); }
+.registration-dashboard-tabs { display:flex; gap:5px; overflow-x:auto; padding:15px 0 13px; border-bottom:1px solid var(--rd-border); scrollbar-width:thin; }
+.registration-dashboard-tabs button { flex:0 0 auto; display:flex; align-items:center; gap:8px; padding:10px 13px; border:1px solid transparent; border-radius:8px; background:transparent; color:var(--rd-muted); font-size:11px; font-weight:800; }
+.registration-dashboard-tabs button:hover { background:var(--rd-panel-2); color:var(--rd-strong); }
+.registration-dashboard-tabs button.active { border-color:var(--accent); background:var(--accent); color:var(--ink); }
+.registration-dashboard-tabs button span { display:inline-grid; min-width:19px; height:19px; place-items:center; padding:0 5px; border-radius:99px; background:var(--red); color:#fff; font-size:9px; }
+.registration-alert { margin:14px 0 0; padding:11px 13px; border:1px solid var(--rd-border); border-radius:8px; font-size:11px; line-height:1.5; overflow-wrap:anywhere; }
+.registration-alert.success { border-color:#248b58; background:rgba(36,139,88,.12); color:var(--rd-strong); }
+.registration-alert.error { border-color:#c43f39; background:rgba(196,63,57,.12); color:var(--rd-strong); }
+.registration-metric-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:18px 0; }
+.registration-metric { display:grid; gap:6px; padding:16px; border:1px solid var(--rd-border); border-radius:11px; background:var(--rd-panel-2); }
+.registration-metric > span { color:var(--rd-muted); font-size:10px; font-weight:800; }
+.registration-metric strong { color:var(--rd-strong); font-family:"Barlow Condensed",sans-serif; font-size:34px; line-height:1; }
+.registration-metric small { color:var(--rd-muted); font-size:9px; }
+.registration-metric.pending { border-top:3px solid #d69a24; }
+.registration-metric.approved { border-top:3px solid #24945b; }
+.registration-overview-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+.registration-overview-panel { padding:16px; border:1px solid var(--rd-border); border-radius:11px; background:var(--rd-panel-2); }
+.registration-section-heading,.registration-workspace-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:15px; }
+.registration-section-heading h3,.registration-workspace-heading h3 { margin:4px 0 0; color:var(--rd-strong); font-family:"Barlow Condensed",sans-serif; font-size:22px; font-weight:800; }
+.registration-workspace-heading h3 small { margin-left:8px; color:var(--rd-muted); font-family:"DM Sans",sans-serif; font-size:10px; font-weight:600; }
+.registration-text-button { border:0; background:transparent; color:var(--rd-strong); font-size:10px; font-weight:800; text-decoration:underline; text-underline-offset:3px; }
+.registration-progress-row { display:grid; gap:7px; margin:14px 0; }
+.registration-progress-row > div:first-child { display:flex; justify-content:space-between; gap:12px; color:var(--rd-muted); font-size:10px; }
+.registration-progress-row b { color:var(--rd-strong); }
+.registration-progress-track { height:8px; overflow:hidden; border-radius:99px; background:rgba(127,127,127,.2); }
+.registration-progress-track i { display:block; height:100%; min-width:0; border-radius:99px; background:var(--accent); }
+.registration-progress-track .bar-approved { background:#24945b; }
+.registration-progress-track .bar-rejected { background:#c84c47; }
+.registration-progress-track .bar-changes_requested { background:#438cc5; }
+.registration-recent-row { display:flex; width:100%; align-items:center; justify-content:space-between; gap:12px; padding:11px 0; border:0; border-top:1px solid var(--rd-border); background:transparent; color:var(--rd-strong); text-align:left; }
+.registration-recent-row > span:first-child { display:grid; gap:4px; }
+.registration-recent-row b { font-size:11px; }
+.registration-recent-row small { color:var(--rd-muted); font-size:9px; overflow-wrap:anywhere; }
+.registration-workspace-heading { margin:19px 0 13px; }
+.registration-filter-bar { display:grid; grid-template-columns:minmax(0,1fr) 180px 170px; gap:10px; align-items:end; margin:14px 0 16px; padding:13px; border:1px solid var(--rd-border); border-radius:10px; background:var(--rd-panel-2); }
+.registration-filter-bar label { display:grid; gap:6px; color:var(--rd-muted); font-size:9px; font-weight:900; letter-spacing:.08em; text-transform:uppercase; }
+.registration-filter-bar input,.registration-filter-bar select,.registration-review-grid select,.registration-review-grid textarea { width:100%; min-height:41px; padding:10px 11px; border:1px solid var(--rd-border); border-radius:7px; outline-offset:2px; background:var(--paper-light); color:var(--ink); font-family:"DM Sans",sans-serif; font-size:11px; font-weight:500; letter-spacing:normal; text-transform:none; }
+.registration-filter-bar input::placeholder,.registration-review-grid textarea::placeholder { color:#665f54; opacity:1; }
+.registration-application-list { display:grid; gap:10px; }
+.registration-app-card { overflow:hidden; border:1px solid var(--rd-border); border-radius:11px; background:var(--rd-panel-2); }
+.registration-app-card details > summary { display:flex; align-items:center; justify-content:space-between; gap:15px; padding:15px; cursor:pointer; list-style:none; }
+.registration-app-card details > summary::-webkit-details-marker { display:none; }
+.registration-app-card details > summary::after { content:"＋"; color:var(--rd-muted); font-size:18px; font-weight:700; }
+.registration-app-card details[open] > summary::after { content:"−"; }
+.registration-app-main { display:grid; gap:4px; }
+.registration-app-name { color:var(--rd-strong); font-family:"Barlow Condensed",sans-serif; font-size:19px; font-weight:800; letter-spacing:.025em; text-transform:uppercase; }
+.registration-app-subline { color:var(--rd-muted); font-size:9px; overflow-wrap:anywhere; }
+.registration-app-subline i { padding:0 3px; font-style:normal; }
+.registration-app-summary-side { display:grid; justify-items:end; gap:7px; }
+.registration-expand-hint { color:var(--rd-muted); font-size:9px; }
+.registration-status-pill { display:inline-flex; align-items:center; width:max-content; max-width:100%; padding:5px 8px; border:1px solid currentColor; border-radius:99px; font-size:9px; font-weight:900; line-height:1.2; white-space:nowrap; }
+.registration-status-pill.status-pending { color:#a86f0b; background:rgba(214,154,36,.13); }
+.registration-status-pill.status-approved { color:#17804b; background:rgba(36,148,91,.12); }
+.registration-status-pill.status-rejected { color:#b93434; background:rgba(200,76,71,.12); }
+.registration-status-pill.status-changes_requested { color:#2676b4; background:rgba(67,140,197,.12); }
+.registration-app-detail { padding:0 15px 15px; }
+.registration-id-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; padding:13px 0; border-top:1px solid var(--rd-border); }
+.registration-id-chip { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:5px 8px; align-items:center; padding:10px; border:1px solid var(--rd-border); border-radius:8px; background:var(--rd-panel); }
+.registration-id-chip > span { grid-column:1 / -1; color:var(--rd-muted); font-size:8px; font-weight:900; letter-spacing:.1em; text-transform:uppercase; }
+.registration-id-chip code { color:var(--rd-strong); font-size:10px; font-weight:800; overflow-wrap:anywhere; }
+.registration-id-chip button { padding:4px 7px; border:1px solid var(--rd-border); border-radius:5px; background:var(--rd-panel-2); color:var(--rd-strong); font-size:8px; font-weight:800; }
+.registration-id-chip.application { border-left:3px solid #438cc5; }
+.registration-id-chip.player { border-left:3px solid #24945b; }
+.registration-id-chip.registration { border-left:3px solid var(--accent); }
+.registration-detail-section { padding:13px 0; border-top:1px solid var(--rd-border); }
+.registration-detail-section h4,.registration-review-heading h4 { margin:3px 0 10px; color:var(--rd-strong); font-family:"Barlow Condensed",sans-serif; font-size:17px; }
+.registration-facts-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 18px; }
+.registration-fact { display:grid; gap:4px; padding:9px 0; border-bottom:1px solid var(--rd-border); }
+.registration-fact span { color:var(--rd-muted); font-size:9px; font-weight:800; }
+.registration-fact b { color:var(--rd-strong); font-size:10px; font-weight:600; line-height:1.5; overflow-wrap:anywhere; white-space:pre-wrap; }
+.registration-pdf-strip { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; padding:14px 0; border-top:1px solid var(--rd-border); border-bottom:1px solid var(--rd-border); }
+.registration-pdf-strip > div:first-child { display:grid; gap:5px; }
+.registration-pdf-strip b { color:var(--rd-strong); font-size:10px; }
+.registration-pdf-strip code { max-width:100%; color:var(--rd-muted); font-size:8px; overflow-wrap:anywhere; }
+.registration-action-row,.registration-quick-actions { display:flex; flex-wrap:wrap; gap:7px; }
+.registration-button { display:inline-flex; align-items:center; justify-content:center; min-height:38px; padding:9px 12px; border:1px solid transparent; border-radius:7px; font-size:10px; font-weight:900; line-height:1.25; transition:transform .15s ease,filter .15s ease; }
+.registration-button:hover:not(:disabled) { filter:brightness(1.06); transform:translateY(-1px); }
+.registration-button:disabled { cursor:wait; opacity:.55; }
+.registration-button.primary { background:var(--accent); color:var(--ink); }
+.registration-button.secondary { border-color:var(--rd-border); background:var(--rd-panel-2); color:var(--rd-strong); }
+.registration-button.approve { background:#176d43; color:#fff; }
+.registration-button.request { background:#245f91; color:#fff; }
+.registration-button.reject { background:#922f2f; color:#fff; }
+.registration-review-panel { margin-top:14px; padding:14px; border:1px solid var(--rd-border); border-radius:9px; background:var(--rd-panel); }
+.registration-review-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+.registration-review-meta,.registration-review-footnote { color:var(--rd-muted); font-size:9px; }
+.registration-review-grid { display:grid; grid-template-columns:minmax(180px,.7fr) minmax(0,1.3fr); gap:11px; }
+.registration-review-grid label { display:grid; gap:6px; color:var(--rd-muted); font-size:9px; font-weight:900; letter-spacing:.07em; text-transform:uppercase; }
+.registration-review-grid textarea { min-height:82px; resize:vertical; }
+.registration-review-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-top:12px; }
+.registration-review-footnote { margin:10px 0 0; line-height:1.5; }
+.registration-helper { margin:0 0 14px; color:var(--rd-muted); font-size:10px; line-height:1.6; }
+.registration-empty { margin:14px 0; padding:22px; border:1px dashed var(--rd-border); border-radius:9px; color:var(--rd-muted); font-size:11px; text-align:center; }
+.registration-pagination { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:14px; color:var(--rd-muted); font-size:9px; }
+.registration-pagination > div { display:flex; align-items:center; gap:10px; }
+.registration-pagination button { padding:8px 10px; border:1px solid var(--rd-border); border-radius:6px; background:var(--rd-panel-2); color:var(--rd-strong); font-size:9px; font-weight:800; }
+.registration-pagination button:disabled { opacity:.4; cursor:not-allowed; }
+.registration-table-wrap { overflow-x:auto; border:1px solid var(--rd-border); border-radius:9px; }
+.registration-table { width:100%; border-collapse:collapse; min-width:720px; background:var(--rd-panel-2); text-align:left; }
+.registration-table th { padding:11px 12px; background:var(--rd-panel); color:var(--rd-muted); font-size:8px; font-weight:900; letter-spacing:.1em; text-transform:uppercase; }
+.registration-table td { padding:12px; border-top:1px solid var(--rd-border); color:var(--rd-strong); font-size:10px; vertical-align:middle; }
+.registration-table td b,.registration-table td small { display:block; }
+.registration-table td small { margin-top:4px; color:var(--rd-muted); font-size:8px; overflow-wrap:anywhere; }
+.registration-table td code { color:var(--rd-strong); font-size:9px; overflow-wrap:anywhere; }
+.registration-pdf-list { display:grid; gap:8px; }
+.registration-pdf-item { display:flex; align-items:center; gap:12px; padding:12px; border:1px solid var(--rd-border); border-radius:9px; background:var(--rd-panel-2); }
+.registration-pdf-icon { display:grid; width:42px; height:46px; flex:0 0 auto; place-items:center; border:1px solid #b53e39; border-radius:6px; background:rgba(181,62,57,.1); color:#c64b45; font-family:"Barlow Condensed",sans-serif; font-size:12px; font-weight:900; }
+.registration-pdf-info { display:grid; flex:1; gap:4px; min-width:0; }
+.registration-pdf-info b { color:var(--rd-strong); font-size:11px; }
+.registration-pdf-info span,.registration-pdf-info small { color:var(--rd-muted); font-size:9px; overflow-wrap:anywhere; }
+.registration-audit-list { display:grid; gap:0; padding:6px 0; }
+.registration-audit-event { position:relative; display:grid; grid-template-columns:16px minmax(0,1fr); gap:12px; padding:12px 0; }
+.registration-audit-event:not(:last-child)::after { position:absolute; top:27px; bottom:-12px; left:7px; width:2px; background:var(--rd-border); content:""; }
+.registration-audit-dot { z-index:1; width:14px; height:14px; margin-top:2px; border:3px solid var(--rd-panel); border-radius:50%; background:#438cc5; box-shadow:0 0 0 1px var(--rd-border); }
+.registration-audit-dot.action-approved { background:#24945b; }
+.registration-audit-dot.action-rejected { background:#c84c47; }
+.registration-audit-dot.action-changes_requested { background:#438cc5; }
+.registration-audit-top { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+.registration-audit-top b { color:var(--rd-strong); font-size:11px; }
+.registration-audit-top time,.registration-audit-event small { color:var(--rd-muted); font-size:9px; }
+.registration-audit-event p { margin:5px 0; color:var(--rd-muted); font-size:9px; overflow-wrap:anywhere; }
+.registration-audit-event code { color:var(--rd-strong); }
+.registration-audit-event blockquote { margin:8px 0 0; padding:8px 10px; border-left:3px solid var(--accent); background:var(--rd-panel-2); color:var(--rd-strong); font-size:10px; white-space:pre-wrap; }
+.registration-pdf-modal { position:fixed; inset:0; z-index:12000; display:grid; place-items:center; padding:18px; background:rgba(0,0,0,.78); }
+.registration-pdf-modal-panel { display:grid; grid-template-rows:auto minmax(0,1fr); width:min(1120px,96vw); height:min(92vh,960px); overflow:hidden; border:1px solid #777; border-radius:12px; background:var(--surface); box-shadow:0 20px 70px rgba(0,0,0,.45); }
+.registration-pdf-modal-panel header { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 15px; border-bottom:1px solid var(--rd-border); }
+.registration-pdf-modal-panel header > div { display:grid; gap:4px; min-width:0; }
+.registration-pdf-modal-panel header b { color:var(--rd-strong); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.registration-pdf-modal-panel iframe { width:100%; height:100%; border:0; background:#fff; }
+@media (max-width:900px) { .registration-metric-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .registration-overview-grid { grid-template-columns:1fr; } }
+@media (max-width:640px) {
+  .registration-dashboard { padding:13px; border-radius:10px; }
+  .registration-dashboard-header { flex-direction:column; }
+  .registration-header-actions { width:100%; justify-content:space-between; }
+  .registration-dashboard-tabs { margin:0 -2px; }
+  .registration-dashboard-tabs button { padding:9px 10px; font-size:10px; }
+  .registration-metric-grid { gap:8px; }
+  .registration-metric { padding:12px; }
+  .registration-metric strong { font-size:29px; }
+  .registration-filter-bar { grid-template-columns:1fr; padding:10px; }
+  .registration-app-card details > summary { align-items:flex-start; padding:12px; }
+  .registration-app-summary-side { align-items:end; }
+  .registration-id-grid,.registration-facts-grid { grid-template-columns:1fr; }
+  .registration-review-grid { grid-template-columns:1fr; }
+  .registration-review-actions { align-items:stretch; }
+  .registration-quick-actions { display:grid; grid-template-columns:1fr; width:100%; }
+  .registration-review-actions > .registration-button { width:100%; }
+  .registration-pdf-item { align-items:flex-start; flex-wrap:wrap; }
+  .registration-pdf-info { flex-basis:calc(100% - 58px); }
+  .registration-pdf-item .registration-action-row { width:100%; }
+  .registration-pdf-item .registration-action-row button { flex:1; }
+  .registration-pagination { align-items:flex-start; flex-direction:column; }
+  .registration-audit-top { flex-direction:column; gap:4px; }
+  .registration-pdf-modal { padding:5px; }
+  .registration-pdf-modal-panel { width:100%; height:96vh; border-radius:7px; }
+}
 
-/* Registration App Check preflight: high-contrast failure guidance. */
+/* App Check preflight warning retained for the public registration form. */
 .registration-security-warning { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; margin:14px 0; padding:14px 16px; border:2px solid #9b2c24; border-radius:10px; background:#fff1ed; color:#5f1712; box-shadow:3px 3px 0 #9b2c24; }
 .registration-security-warning > div { min-width:0; }
 .registration-security-warning strong { display:block; color:#5f1712; font-size:13px; font-weight:900; }
 .registration-security-warning p { margin:5px 0 0; color:#5f1712; font-size:12px; line-height:1.55; }
 .registration-security-warning button { flex:0 0 auto; min-height:42px; padding:8px 12px; border:2px solid #5f1712; border-radius:7px; background:#5f1712; color:#fff; font-family:inherit; font-size:11px; font-weight:800; cursor:pointer; }
 .registration-security-warning button:disabled { opacity:.65; cursor:wait; }
-@media (max-width:600px) {
-  .registration-security-warning { flex-direction:column; padding:12px; }
-  .registration-security-warning button { width:100%; min-height:46px; }
-}
+@media (max-width:600px) { .registration-security-warning { flex-direction:column; padding:12px; } .registration-security-warning button { width:100%; min-height:46px; } }
 html:not([data-theme="light"]) .registration-security-warning { border-color:#ff9a8b; background:#3b1718; color:#ffe6e1; box-shadow:3px 3px 0 #ff9a8b; }
-html:not([data-theme="light"]) .registration-security-warning strong,
-html:not([data-theme="light"]) .registration-security-warning p { color:#ffe6e1; }
+html:not([data-theme="light"]) .registration-security-warning strong, html:not([data-theme="light"]) .registration-security-warning p { color:#ffe6e1; }
 html:not([data-theme="light"]) .registration-security-warning button { border-color:#ffb3a8; background:#ffb3a8; color:#351010; }
+/* Status text is tuned separately for the dark and light site themes. */
+html:not([data-theme="light"]) .registration-status-pill.status-pending { color:#ffe09a; }
+html:not([data-theme="light"]) .registration-status-pill.status-approved { color:#a6efc2; }
+html:not([data-theme="light"]) .registration-status-pill.status-rejected { color:#ffaaa5; }
+html:not([data-theme="light"]) .registration-status-pill.status-changes_requested { color:#b6ddff; }
+html[data-theme="light"] .registration-status-pill.status-pending { color:#805300; }
+html[data-theme="light"] .registration-status-pill.status-approved { color:#126b3d; }
+html[data-theme="light"] .registration-status-pill.status-rejected { color:#a32c2c; }
+html[data-theme="light"] .registration-status-pill.status-changes_requested { color:#205f96; }
