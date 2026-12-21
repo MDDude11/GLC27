@@ -1,3 +1,9 @@
+# v23.9.12 — Main page fits phones properly
+
+- GALA LUXURIA CUP 2027 no longer overlaps itself or the Enter button on phones; the title scales with screen width.
+- Enter and Install buttons sit under the tagline in a stable stack. Tapping Install no longer makes anything jump around.
+- Hero fills the phone screen evenly instead of leaving the bottom half empty.
+
 # v23.9.11 — Status check with Application ID + date of birth
 
 - Check your registration status with your Application ID and the date of birth you registered with. No email, no registration number needed.
