@@ -1,3 +1,7 @@
+# v23.9.13 — Player score breakdowns
+
+- Tap a player in The table to see every category score, with bars, plus notes. Tap again to close.
+
 # v23.9.12 — Main page fits phones properly
 
 - GALA LUXURIA CUP 2027 no longer overlaps itself or the Enter button on phones; the title scales with screen width.
