@@ -4287,3 +4287,152 @@ body, .site-shell { min-height: 100dvh; }
   .nav-link { padding: 6px 7px; }
 }
 html[data-reduce-motion="1"] .halftone-field { display: block !important; opacity: .5; }
+
+/* ============================================================
+   v23.9.7 — scorer + hidden pages dark/light contrast audit.
+   Root cause: dark blanket `.paper-panel *{color:inherit}` and
+   small-control rule forced pale text onto cream/pastel child
+   surfaces. Every rule below is surface-aware and wins on
+   specificity + order (verified in built CSS).
+   ============================================================ */
+/* Cream/pastel/accent surfaces always carry dark ink, both themes */
+html:not([data-theme="light"]) .small-control,
+html:not([data-theme="light"]) .tool-button,
+html:not([data-theme="light"]) .back-button,
+html:not([data-theme="light"]) .paper-panel .modal-close-button,
+html:not([data-theme="light"]) .paper-panel .player-pick,
+html:not([data-theme="light"]) .paper-panel .retirement-player-choice button,
+html:not([data-theme="light"]) .paper-panel .manual-adjustment-team-grid button,
+html:not([data-theme="light"]) .paper-panel .manual-adjustment-amount-grid button,
+html:not([data-theme="light"]) .paper-panel .result-scores > div,
+html:not([data-theme="light"]) .paper-panel .result-scores > div *,
+html:not([data-theme="light"]) .paper-panel .dismissed-fixed b,
+html:not([data-theme="light"]) .paper-panel .copy-id-button,
+html:not([data-theme="light"]) .paper-panel .share-registration-button,
+html:not([data-theme="light"]) .paper-panel .glc27-lock-art,
+html:not([data-theme="light"]) .paper-panel .glc27-lock-art *,
+html:not([data-theme="light"]) .paper-panel .evaluation-total,
+html:not([data-theme="light"]) .admin-stamp,
+html:not([data-theme="light"]) .format-stamp {
+  color: #17140f !important; text-shadow: none !important;
+}
+.small-control:hover, .tool-button:hover, .back-button:hover,
+.modal-close-button:hover { color: #17140f !important; text-shadow: none !important; }
+/* Setup derived cards: cream bg both themes, ink text */
+html:not([data-theme="light"]) .setup-grid > .setup-derived,
+html:not([data-theme="light"]) .setup-grid > .setup-derived strong { color: #17140f !important; }
+html:not([data-theme="light"]) .setup-grid > .setup-derived span { color: #433c32 !important; }
+/* Incoming slot: ink chip, cream text (was black-on-black in dark) */
+html:not([data-theme="light"]) .incoming-slot { color: #fff8ec !important; }
+/* Dismissed lock on paper-2: ink-soft secondary text in dark too */
+html:not([data-theme="light"]) .dismissed-lock > span,
+html:not([data-theme="light"]) .dismissed-fixed span { color: #433c32 !important; }
+/* Run-out choice buttons had no author style at all */
+.dismissal-player-choice button {
+  min-height: 48px; padding: 10px 12px; border: 3px solid var(--line);
+  background: var(--paper-light); color: #17140f !important;
+  box-shadow: 4px 5px 0 var(--line); font-weight: 800;
+}
+.dismissal-player-choice button.selected { background: var(--accent); color: var(--accent-ink, #17140f) !important; }
+.player-pick.selected { background: var(--accent) !important; color: var(--accent-ink, #17140f) !important; }
+/* Form error on red: ink text both themes */
+.paper-panel .form-error { color: #17140f !important; }
+/* Commentary modal is always a dark shell: muted must stay pale in light too */
+.commentary-modal.dark-panel .panel-kicker,
+.commentary-modal.dark-panel .eyebrow,
+.commentary-modal .commentary-row > small { color: #cfc5b5 !important; }
+/* Scorecard modal shell is paper: stage heading ink-soft in dark */
+html:not([data-theme="light"]) .scorecard-stage-heading { color: #433c32 !important; }
+/* Accent-as-text vanishes in light: ink instead */
+html[data-theme="light"] .score-main em,
+html[data-theme="light"] .evaluation-record-score,
+html[data-theme="light"] .rubric-total-line strong { color: var(--ink) !important; }
+html[data-theme="light"] .landing-carousel-hot,
+html[data-theme="light"] .registration-field-label i { color: #b80000 !important; }
+.delete-evaluation-button { color: #922f2f !important; }
+html:not([data-theme="light"]) .delete-evaluation-button { color: #922f2f !important; }
+/* Rubric bars/borders visible on cream dark-panel in light */
+html[data-theme="light"] .rubric-weight-list > div > i { background: rgba(23,20,15,.14) !important; }
+html[data-theme="light"] .rubric-weight-list > div > i > b,
+html[data-theme="light"] .rubric-weight-fill { background: var(--ink) !important; }
+html[data-theme="light"] .rubric-total-line { border-top-color: rgba(23,20,15,.25) !important; }
+html[data-theme="light"] .admin-bottom-tools { border-top-color: rgba(23,20,15,.2) !important; }
+/* Focus ring theme-aware again (v23.9.6 accent outline was invisible in light) */
+:focus-visible { outline: 3px solid var(--focus-ring) !important; outline-offset: 2px; }
+input:focus-visible, textarea:focus-visible, select:focus-visible,
+.settings-switch:focus-visible, .theme-range:focus-visible {
+  outline: 3px solid var(--focus-ring) !important; outline-offset: 2px;
+}
+/* Checkboxes/radios: ink tick both themes, not lemon */
+input[type="checkbox"], input[type="radio"] { accent-color: var(--ink) !important; }
+html:not([data-theme="light"]) input[type="checkbox"],
+html:not([data-theme="light"]) input[type="radio"] { accent-color: var(--accent) !important; }
+/* Questionnaire time-block error: no white-on-cream in light */
+html[data-theme="light"] .registration-time-block.has-error .registration-time-options label:not(.is-active),
+html[data-theme="light"] .registration-time-block.has-error .registration-time-options label:not(.is-active) * {
+  color: #17140f !important;
+}
+/* Admin dashboard headings: questionnaire class collision, ink-on-dark in dark */
+html:not([data-theme="light"]) .registration-dashboard .registration-section-heading,
+html:not([data-theme="light"]) .registration-dashboard .registration-section-heading * {
+  color: var(--text) !important; background: transparent !important;
+  min-height: 0 !important; border: 0 !important; box-shadow: none !important;
+}
+/* Settings text-size labels on dark surface */
+html:not([data-theme="light"]) .text-size-range-label,
+html:not([data-theme="light"]) .text-size-range-label b { color: var(--text-muted) !important; }
+/* Range thumb/track readable in light */
+html[data-theme="light"] .theme-range::-webkit-slider-thumb { background: var(--ink) !important; border-color: var(--ink) !important; }
+html[data-theme="light"] .theme-range::-moz-range-thumb { background: var(--ink) !important; border-color: var(--ink) !important; }
+/* Placeholders outside questionnaire */
+input::placeholder, textarea::placeholder { color: var(--text-muted); opacity: 1; }
+.paper-panel input::placeholder, .paper-panel textarea::placeholder { color: #6b6255; opacity: 1; }
+html[data-theme="light"] .paper-panel input::placeholder,
+html[data-theme="light"] .paper-panel textarea::placeholder { color: #6b6255; }
+/* About text link distinguishable */
+.text-link { color: inherit; font-weight: 800; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+/* App disabled toggles: reason text stays readable */
+.app-setting.is-disabled { opacity: 1 !important; }
+.app-setting.is-disabled .app-setting-copy, .app-setting.is-disabled small { opacity: .85; }
+.app-setting.is-disabled button { opacity: .55; }
+/* Disabled controls: less washing, text still legible */
+button:disabled { opacity: .68; }
+.registration-pagination button:disabled { opacity: .6; }
+/* New badge AA */
+.registration-new-badge { background: #b80000 !important; }
+/* Retired-hurt chip readable both themes */
+.retired-hurt-slot, .player-slot.is-retired-hurt { color: #17140f !important; background: var(--orange) !important; }
+/* Admin select chevron visible in dark */
+html:not([data-theme="light"]) .admin-panel select,
+html:not([data-theme="light"]) .admin-match-form select {
+  background-image: linear-gradient(45deg, transparent 50%, #f6efe3 50%), linear-gradient(135deg, #f6efe3 50%, transparent 50%) !important;
+  background-position: calc(100% - 18px) 55%, calc(100% - 12px) 55% !important;
+  background-size: 6px 6px !important; background-repeat: no-repeat !important;
+}
+/* Dark comic frames: lift border/shadow off the bg so panels read as panels */
+html:not([data-theme="light"]) .comic-panel,
+html:not([data-theme="light"]) .topbar,
+html:not([data-theme="light"]) .modal-shell,
+html:not([data-theme="light"]) .registration-dashboard {
+  border-color: #000 !important;
+  box-shadow: 7px 8px 0 rgba(0,0,0,.85), 0 0 0 1px rgba(246,239,227,.14) !important;
+}
+html:not([data-theme="light"]) .glc27-login-form input,
+html:not([data-theme="light"]) .theme-mode-option:not(.selected),
+html:not([data-theme="light"]) .status-lookup-result,
+html:not([data-theme="light"]) .admin-match-open-links a {
+  border-color: rgba(246,239,227,.45) !important;
+}
+/* Embedded admin status colours readable in light */
+html[data-theme="light"] .admin-registration-status,
+html[data-theme="light"] .registration-admin-status { color: #17140f !important; }
+/* Mobile scorer: player strip stacks, extra-ball keys tappable, topline wraps */
+@media (max-width: 700px) {
+  html:not([data-compact="1"]) .compact-player-strip { grid-template-columns: 1fr !important; }
+  .compact-player-strip .ball-results-strip { width: 100% !important; }
+  .extra-morph-group { grid-template-columns: repeat(4, 1fr) !important; }
+  .extra-morph-group button { min-height: 48px !important; font-size: 11px !important; white-space: normal !important; }
+  .scorer-topline { flex-wrap: wrap !important; }
+  .scorer-actions { flex-wrap: wrap !important; justify-content: flex-end; }
+  .admin-match-open-links a { min-height: 44px !important; display: inline-flex; align-items: center; }
+}
