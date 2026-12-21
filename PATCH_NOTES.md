@@ -1,3 +1,9 @@
+# v23.9.9 — Combo scoring: wide/no-ball/run-out together
+
+- Wide + stumped or run out, wide with extra runs, no-ball + runs or run out, and run out with up to 4 completed runs.
+- Run out lets you pick which batter is out and at which end. New batter walks in at the correct end, even on the last ball of the over.
+- Ball-by-ball chips show combos like Wd+W, Nb+2, 1+W. Extras line on the scorecard.
+
 # v23.9.8 — Scorer pop-ups, theme highlights, faster taps
 
 - Pop-ups no longer hide under the top bar; they fit below it and scroll inside.
