@@ -299,14 +299,6 @@ function usePressFX() {
     };
   }, []);
 }
-function useComicNavigation() {
-  useEffect(() => {
-    // Native navigation is intentionally used here. The previous View Transition
-    // wrapper delayed rapid page switches and made scoring controls feel sticky.
-    return undefined;
-  }, []);
-}
-
 function useConnectivityStatus() {
   useEffect(() => {
     let active = true;
@@ -407,9 +399,14 @@ function useDeviceNotifications() {
       } catch {}
     };
 
+    let seededStarts = false, seededCustom = false;
     void subscribeFirebaseMatches((matches) => {
       if (!active) return;
       const seen = readSet(STARTED_KEY);
+      if (!seededStarts) { seededStarts = true;
+        for (const [id, match] of Object.entries(matches || {})) if (match?.status && match.status !== "upcoming") seen.add(id);
+        saveSet(STARTED_KEY, seen); return;
+      }
       for (const [id, match] of Object.entries(matches || {})) {
         const started = match?.status && match.status !== "upcoming" && (match?.status === "live" || match?.status === "innings2" || match?.status === "completed" || Array.isArray(match?.innings) && match.innings.length);
         if (!started || seen.has(id)) continue;
@@ -422,6 +419,10 @@ function useDeviceNotifications() {
     void subscribeFirebaseNotifications((notifications) => {
       if (!active) return;
       const seen = readSet(CUSTOM_KEY);
+      if (!seededCustom) { seededCustom = true;
+        for (const note of Object.values(notifications || {}).filter(Boolean)) seen.add(String(note.id || `${note.createdAt}:${note.title}`));
+        saveSet(CUSTOM_KEY, seen); return;
+      }
       const entries = Object.values(notifications || {}).filter(Boolean).sort((a,b) => Number(a.createdAt || 0) - Number(b.createdAt || 0));
       for (const note of entries) {
         const id = String(note.id || `${note.createdAt}:${note.title}`);
@@ -531,12 +532,14 @@ export function SiteFrame({ children, active = "" }) {
     };
     void request();
     const onVisibility = () => { if (document.visibilityState === "visible") void request(); };
+    const onSettings = () => { if (loadSettings().keepAwake) void request(); else { void wakeLock?.release?.(); wakeLock = null; } };
     document.addEventListener("visibilitychange", onVisibility);
-    return () => { document.removeEventListener("visibilitychange", onVisibility); void wakeLock?.release?.(); };
+    window.addEventListener("glt-settings-updated", onSettings);
+    return () => { document.removeEventListener("visibilitychange", onVisibility); window.removeEventListener("glt-settings-updated", onSettings); void wakeLock?.release?.(); };
   }, []);
+  useEffect(() => { document.querySelector(".nav-link.active")?.scrollIntoView({ block: "nearest", inline: "center" }); }, []);
   usePressFX();
   useDeviceNotifications();
-  useComicNavigation();
   useConnectivityStatus();
   useEffect(() => {
     let frame = 0;
@@ -570,7 +573,7 @@ export function SiteFrame({ children, active = "" }) {
     <div className="ambient ambient-a" /><div className="ambient ambient-b" /><div className="ambient ambient-c" /><div className="grain" />
     <div className="topbar-blur" aria-hidden="true" />
     <header className="topbar">
-      <a className="brand-lockup" href={sitePath("/")} aria-label="Gala Luxuria Cup 2027 home"><img className="brand-crest" src={sitePath("/assets/glc27-favicon.png")} alt="" /><span className="brand-copy"><b>Gala Luxuria Cup</b><small>2027</small></span></a>
+      <a className="brand-lockup" href={sitePath("/")} aria-label="Gala Luxuria Cup 2027 home"><img className="brand-crest" src={sitePath("/assets/glc27-crest-96.png")} alt="" width="54" height="57" decoding="async" /><span className="brand-copy"><b>Gala Luxuria Cup</b><small>2027</small></span></a>
       <nav aria-label="Primary navigation">
         <a className={`nav-link nav-home ${active === "home" ? "active" : ""}`} href={sitePath("/")} aria-current={active === "home" ? "page" : undefined}>Home</a>
         <a className={`nav-link nav-glc27 ${active === "glc27" ? "active" : ""}`} href={sitePath("/glc27")} aria-current={active === "glc27" ? "page" : undefined}>GLC27</a>
@@ -603,7 +606,7 @@ function BackToTop() {
     return () => { window.removeEventListener("scroll", onScroll); if (frame) window.cancelAnimationFrame(frame); };
   }, []);
   if (!show) return null;
-  return <button type="button" className="back-to-top" aria-label="Back to top" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>↑ Top</button>;
+  return <button type="button" className="back-to-top" aria-label="Back to top" onClick={() => window.scrollTo({ top: 0, behavior: document.documentElement.dataset.reduceMotion === "1" || document.documentElement.dataset.fastApp === "1" ? "auto" : "smooth" })}>↑ Top</button>;
 }
 
 export function ComicTitle({ as: Tag = "h1", children, className = "" }) {
@@ -641,11 +644,6 @@ export function TeamBadge({ code, large = false, teams = TEAMS }) {
   return <div className={`team-badge ${large ? "large" : ""}`} style={{ "--team": team.accent, "--team-paper": team.paper }} role="img" aria-label={team.name}><span aria-hidden="true">{team.code}</span></div>;
 }
 
-export function ScoreMini({ state, fixture }) {
-  const scores = state.innings.map((inn) => computeInnings(inn.deliveries));
-  if (!scores.length) return <span className="score-empty">NO SCORE YET</span>;
-  return <>{scores.map((score, index) => <span key={`${fixture.id}-score-${index}`}>{fixture[index === 0 ? "t1" : "t2"]} <b>{score.runs}/{score.wickets}</b> <small>({score.overs}.{score.balls})</small></span>)}</>;
-}
 
 function resultClass(d) {
   if (d.retired) return "is-retired";
@@ -661,30 +659,39 @@ function resultClass(d) {
 export const Commentary = memo(function Commentary({ deliveries, limit = null }) {
   const normalizedDeliveries = deliveryList(deliveries);
   if (!normalizedDeliveries.length) return <div className="empty-state">No balls bowled yet.</div>;
-  const reversed = normalizedDeliveries.slice().reverse();
+  let legalCount = 0;
+  const labelled = normalizedDeliveries.map((d) => {
+    const legal = !d.wide && !d.noBall && !d.deadBall;
+    const overBall = `${Math.floor(legalCount / 6)}.${(legalCount % 6) + (legal ? 1 : 0)}`;
+    if (legal) legalCount += 1;
+    return { d, overBall };
+  });
+  const reversed = labelled.slice().reverse();
   const shown = limit ? reversed.slice(0, limit) : reversed;
   return <div className="commentary-list">
     {limit && normalizedDeliveries.length > limit && <div className="commentary-truncated-note">Last {limit} of {normalizedDeliveries.length} balls. Expand for the rest.</div>}
-    {shown.map((d, index) => <div className={`commentary-row ${resultClass(d)}`} key={`commentary-${index}-${d.striker || "batter"}-${d.bowler || "bowler"}-${d.wicketType || d.retirementType || "run"}`}>
-      <span className="ball-mark">{deliveryLabel(d)}</span>
-      <div><b>{d.striker || "—"}</b><span>{deliveryDescription(d)}</span></div>
+    {shown.map(({ d, overBall }, index) => <div className={`commentary-row ${resultClass(d)}`} key={`commentary-${index}-${d.striker || "batter"}-${d.bowler || "bowler"}-${d.wicketType || d.retirementType || "run"}`}>
+      <span className="ball-mark" aria-label={deliveryDescription(d)}>{deliveryLabel(d)}</span>
+      <div><b>{overBall} · {d.wicket && d.dismissed && d.dismissed !== d.striker ? d.dismissed : (d.striker || "—")}</b><span>{deliveryDescription(d)}</span></div>
       <small>{d.bowler || "—"}</small>
     </div>)}
   </div>;
 });
-Commentary.defaultLimit = 6;
 
-export const Scorecard = memo(function Scorecard({ innings = [], superOvers = [], manualAdjustments = null }) {
+export const Scorecard = memo(function Scorecard({ innings = [], superOvers = [], manualAdjustments = null, teams = TEAMS }) {
   const renderStage = (stageInnings, label, keyPrefix, adjustments = {}) => <>
     <div className="scorecard-stage-heading"><span>{label}</span></div>
     {stageInnings.map((inn, inningsIndex) => {
       const adjustment = Number(adjustments?.[inn.battingTeam]) || 0;
       const c = computeInnings(inn.deliveries, { manualAdjustment: adjustment });
       return <div className="scorecard-innings" key={`${keyPrefix}-${inn.battingTeam}-${inningsIndex}`}>
-        <div className="scorecard-title"><b>{inn.battingTeam}</b><strong>{c.runs}/{c.wickets}</strong><span>{c.overs}.{c.balls} ov</span></div>
+        <div className="scorecard-title"><b>{teams?.[inn.battingTeam]?.name || inn.battingTeam}</b><strong>{c.runs}/{c.wickets}</strong><span>{c.overs}.{c.balls} ov</span></div>
         <div className="scorecard-table">
           <div className="table-head"><span>Batter</span><span>R</span><span>B</span><span>4s</span><span>6s</span></div>
-          {Object.entries(c.batters).map(([name, p]) => <div className="table-row" key={`${keyPrefix}-${inn.battingTeam}-bat-${name}`}><span>{name}{p.out || p.retired ? <small> · {p.dismissal}</small> : ""}</span><b>{p.runs}</b><span>{p.balls}</span><span>{p.fours}</span><span>{p.sixes}</span></div>)}
+          {Object.entries(c.batters).map(([name, p]) => <div className="table-row" key={`${keyPrefix}-${inn.battingTeam}-bat-${name}`}><span>{name}{!p.out && !p.retired ? "*" : ""}{p.out || p.retired ? <small> · {p.dismissal}</small> : ""}</span><b>{p.runs}</b><span>{p.balls}</span><span>{p.fours}</span><span>{p.sixes}</span></div>)}
+          {(() => { const roster = teams?.[inn.battingTeam]?.players || []; const dnb = roster.filter((n) => !c.batters[n]); return dnb.length ? <div className="table-row dnb-row"><span>Did not bat</span><span>{dnb.join(", ")}</span><span /><span /><span /></div> : null; })()}
+          {adjustment !== 0 && <div className="table-row extras-row"><span>Manual adjustment</span><b>{adjustment > 0 ? `+${adjustment}` : adjustment}</b><span /><span /><span /></div>}
+          {fallOfWickets(inn.deliveries).length > 0 && <div className="fow-line">FoW: {fallOfWickets(inn.deliveries).map((f) => `${f.wicketNumber}-${f.score} (${f.dismissed}, ${f.overBall})`).join(" · ")}</div>}
           <div className="table-row extras-row"><span>Extras</span><b>{c.extras?.total || 0}</b><span>{c.extras?.wideRuns ? `wd ${c.extras.wideRuns}` : ""}{c.extras?.wideRuns && c.extras?.noBallRuns ? " · " : ""}{c.extras?.noBallRuns ? `nb ${c.extras.noBallRuns}` : ""}</span><span /><span /></div>
           <div className="table-head bowling-head"><span>Bowler</span><span>OV</span><span>R</span><span>W</span><span>ER</span></div>
           {Object.entries(c.bowlers).map(([name, p]) => <div className="table-row" key={`${keyPrefix}-${inn.battingTeam}-bowl-${name}`}><span>{name}</span><span>{Math.floor(p.balls / 6)}.{p.balls % 6}</span><b>{p.runs}</b><span>{p.wickets}</span><span>{p.balls ? (p.runs / (p.balls / 6)).toFixed(1) : "—"}</span></div>)}
@@ -692,25 +699,28 @@ export const Scorecard = memo(function Scorecard({ innings = [], superOvers = []
       </div>;
     })}
   </>;
+  if (!innings.length && !superOvers.length) return <div className="empty-state">No innings yet.</div>;
   return <div className="scorecard-list">
     {innings.length > 0 && renderStage(innings, "MAIN MATCH", "main", manualAdjustments?.main || {})}
     {superOvers.map((stage, index) => renderStage(stage.innings || [], `SUPER OVER ${index + 1}`, `super-${index + 1}`, manualAdjustments?.superOvers?.[index] || stage?.manualAdjustments || {}))}
   </div>;
 });
-export const PlayerStats = memo(function PlayerStats({ state, teamCodes, teams = TEAMS, mode = "viewer" }) {
+export const PlayerStats = memo(function PlayerStats({ state, teamCodes, teams = TEAMS, mode = "viewer", statusText = "LIVE", live = null }) {
   const groups = useMemo(() => teamCodes.map((code) => ({ code, batting: teamStats(state, code, "batting", teams), bowling: teamStats(state, code, "bowling", teams) })), [state, teamCodes, teams]);
   return <section className={`player-stats-section ${mode === "scorer" ? "scorer-stats-section" : "viewer-stats-section"}`}>
-    <div className="panel-heading" data-anchor-heading><div><ComicTitle as="h2">Every player</ComicTitle></div><span className="format-stamp">LIVE</span></div>
+    <div className="panel-heading" data-anchor-heading><div><ComicTitle as="h2">Every player</ComicTitle></div><span className="format-stamp">{statusText}</span></div>
     <div className="player-stats-groups">
       {groups.map(({ code, batting, bowling }) => <article className="player-stats-group" key={`stats-group-${code}`}>
         <header><TeamBadge code={code} teams={teams} /><b>{teams?.[code]?.name || code}</b></header>
         <div className="player-stats-grid">
           {(teams?.[code]?.players || TEAMS[code]?.players || []).map((name) => {
             const b = batting[name], bo = bowling[name];
-            const sr = b.balls ? ((b.runs / b.balls) * 100).toFixed(2) : "0.00";
-            const econ = bo.legalBalls ? (bo.runsConceded / (bo.legalBalls / 6)).toFixed(2) : "0.00";
+            const sr = b.balls ? ((b.runs / b.balls) * 100).toFixed(2) : "—";
+            const econ = bo.legalBalls ? (bo.runsConceded / (bo.legalBalls / 6)).toFixed(2) : "—";
             const overs = `${Math.floor(bo.legalBalls / 6)}.${bo.legalBalls % 6}`;
-            const role = b.dismissed ? (b.retired ? "RETIRED" : "OUT") : state.live.striker === name ? "STRIKER" : state.live.nonStriker === name ? "NON-STRIKER" : state.live.bowler === name ? "BOWLER" : "ACTIVE";
+            const liveNow = live || state.live || {};
+            const battingCode = (state.innings || []).at(-1)?.battingTeam;
+            const role = b.dismissed ? (b.retired ? "RETIRED" : "OUT") : liveNow.striker === name ? "STRIKER" : liveNow.nonStriker === name ? "NON-STRIKER" : liveNow.bowler === name ? "BOWLER" : code === battingCode ? (b.balls ? "BATTING" : "YET TO BAT") : "FIELDING";
             return <div className="player-stat-card" key={`player-stat-${code}-${name}`}><div className="player-stat-name"><b>{name}</b><span>{role}</span></div><div className="stat-cluster"><div><small>BAT</small><strong>{b.runs}</strong><span>{b.balls} B · SR {sr}</span></div><div><small>BOWL</small><strong>{bo.wickets}</strong><span>{overs} OV · {bo.runsConceded} R · ECON {econ}</span></div></div>{mode === "scorer" && <div className="scorer-extra">{b.fours} × 4 · {b.sixes} × 6 · {bo.wides} WD · {bo.noBalls} NB</div>}</div>;
           })}
         </div>
@@ -719,42 +729,56 @@ export const PlayerStats = memo(function PlayerStats({ state, teamCodes, teams =
   </section>;
 });
 
+const modalStack = [];
 export function Modal({ children, onClose, origin = null, className = "", ariaLabel = "Dialog", morphName = "" }) {
   const [closing, setClosing] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const closingRef = useRef(false);
   const closeTimerRef = useRef(null);
   const shellRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   const requestClose = () => {
-    if (closingRef.current) return;
+    if (!onCloseRef.current || closingRef.current) return; // mandatory modal: no-op, never invisible trap
     closingRef.current = true;
-    if (document.documentElement.dataset.reduceMotion === "1") { onClose?.(); return; }
+    if (document.documentElement.dataset.reduceMotion === "1" || document.documentElement.dataset.fastApp === "1") { onCloseRef.current?.(); return; }
     setClosing(true);
-    closeTimerRef.current = window.setTimeout(() => onClose?.(), 110);
+    closeTimerRef.current = window.setTimeout(() => onCloseRef.current?.(), 110);
   };
-  // Bound once: this only needs to attach the Escape listener and arm the
-  // unmount cleanup. Re-running it on every render (e.g. when requestClose
-  // triggers a state update) was clearing the pending close timeout before
-  // it could fire, so the backdrop/blur would stay mounted after an
-  // outside click or Escape until the page was refreshed.
   useEffect(() => {
+    const token = {};
+    modalStack.push(token);
+    const previouslyFocused = document.activeElement;
+    const shell = shellRef.current;
+    const focusables = () => [...(shell?.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])') || [])].filter((el) => el.offsetParent !== null || el === document.activeElement);
+    const first = shell?.querySelector(".modal-close-button, .close-button") || focusables()[0];
+    first?.focus?.({ preventScroll: true });
     const onKeyDown = (event) => {
-      if (event.key === "Escape") requestClose();
+      if (modalStack.at(-1) !== token) return; // only topmost modal reacts
+      if (event.key === "Escape") { event.stopPropagation(); requestClose(); }
+      if (event.key === "Tab") {
+        const items = focusables();
+        if (!items.length) return;
+        const firstEl = items[0], lastEl = items[items.length - 1];
+        if (event.shiftKey && document.activeElement === firstEl) { event.preventDefault(); lastEl.focus(); }
+        else if (!event.shiftKey && document.activeElement === lastEl) { event.preventDefault(); firstEl.focus(); }
+      }
     };
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      window.clearTimeout(closeTimerRef.current);
-    };
-  }, []);
-  useEffect(() => {
+    document.addEventListener("keydown", onKeyDown, true);
     const count = Number(document.body.dataset.modalCount || 0) + 1;
     document.body.dataset.modalCount = String(count);
     document.body.dataset.modalOpen = "1";
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     return () => {
+      document.removeEventListener("keydown", onKeyDown, true);
+      window.clearTimeout(closeTimerRef.current);
+      const idx = modalStack.indexOf(token);
+      if (idx >= 0) modalStack.splice(idx, 1);
       const next = Math.max(0, Number(document.body.dataset.modalCount || 1) - 1);
       document.body.dataset.modalCount = String(next);
-      if (!next) delete document.body.dataset.modalOpen;
+      if (!next) { delete document.body.dataset.modalOpen; document.body.style.overflow = prevOverflow; }
+      previouslyFocused?.focus?.({ preventScroll: true });
     };
   }, []);
   useEffect(() => {
@@ -770,9 +794,8 @@ export function Modal({ children, onClose, origin = null, className = "", ariaLa
     return () => shell.removeEventListener("scroll", update, true);
   }, []);
   const style = origin ? { "--origin-x": `${origin.x}px`, "--origin-y": `${origin.y}px` } : undefined;
-  const shellStyle = style;
   const modal = <div className={`modal-backdrop ${closing ? "is-closing" : ""}`} onClick={requestClose} style={style} role="presentation">
-    <div ref={shellRef} className={`modal-shell ${className} ${closing ? "is-closing" : ""} ${scrolled ? "is-scrolled" : ""}`} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={ariaLabel} style={shellStyle}>{children}</div>
+    <div ref={shellRef} className={`modal-shell ${className} ${closing ? "is-closing" : ""} ${scrolled ? "is-scrolled" : ""}`} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={ariaLabel} style={style}>{children}</div>
   </div>;
   return typeof document === "undefined" ? modal : createPortal(modal, document.body);
 }
@@ -813,19 +836,19 @@ function Manhattan({ overRuns }) {
   return <div className="analytics-chart manhattan-chart" role="img" aria-label={`Runs by over: ${overRuns.join(", ")}`}><div className="chart-caption" aria-hidden="true"><span>MANHATTAN</span><i /></div><div className="bar-row" aria-hidden="true">{overRuns.map((v, i) => <div className="chart-bar-wrap" key={`over-bar-${i}`}><div className="chart-bar" style={{ height: `${Math.max(5, (v / max) * 100)}%` }}><b>{v}</b></div><small>{i + 1}</small></div>)}</div></div>;
 }
 
-export function DetailedStatsModal({ innings = [], onClose, origin = null, morphName = "" }) {
+export function DetailedStatsModal({ innings = [], onClose, origin = null, morphName = "", manualAdjustments = null, teams = TEAMS }) {
   const [analysisIndex, setAnalysisIndex] = useState(Math.max(0, innings.length - 1));
   const inn = innings[analysisIndex];
-  const first = innings[0] ? computeInnings(innings[0].deliveries) : null;
-  const target = innings.length > 1 && first ? first.runs + 1 : null;
-  const analytics = inn ? inningsAnalytics(inn, target) : null;
+  const first = innings[0] ? computeInnings(innings[0].deliveries, { manualAdjustment: Number(manualAdjustments?.main?.[innings[0].battingTeam]) || 0 }) : null;
+  const target = analysisIndex === 1 && innings.length > 1 && first ? first.runs + 1 : null;
+  const analytics = inn ? inningsAnalytics(inn, target, { manualAdjustment: Number(manualAdjustments?.main?.[inn.battingTeam]) || 0 }) : null;
   const c = analytics?.score;
   const rrPoints = c?.cumulative?.map((p) => ({ y: p.runs })) || [];
   const runRatePoints = c?.overRuns?.map((runs, i) => ({ y: runs / 6, label: i + 1 })) || [];
   return <Modal origin={origin} onClose={onClose} className="detailed-stats-modal" ariaLabel="Match stats" morphName={morphName}>
     <div className="modal-heading"><div><ComicTitle as="h2">Match stats</ComicTitle></div><button type="button" className="modal-close-button close-button" aria-label="Close match stats" onClick={onClose}>Close <span aria-hidden="true">×</span></button></div>
     <div className="modal-scroll-content analysis-scroll">
-    {innings.length > 1 && <div className="analysis-tabs">{innings.map((x, i) => <button type="button" key={`analysis-tab-${i}`} className={analysisIndex === i ? "active" : ""} aria-pressed={analysisIndex === i} onClick={() => setAnalysisIndex(i)}>{x.battingTeam} INNINGS</button>)}</div>}
+    {innings.length > 1 && <div className="analysis-tabs">{innings.map((x, i) => <button type="button" key={`analysis-tab-${i}`} className={analysisIndex === i ? "active" : ""} aria-pressed={analysisIndex === i} onClick={() => setAnalysisIndex(i)}>{teams?.[x.battingTeam]?.name || x.battingTeam} INNINGS</button>)}</div>}
     {analytics && <>
       <div className="headline-metrics"><article><span>CRR</span><strong>{analytics.currentRR.toFixed(2)}</strong><small>runs per over</small></article><article><span>RRR</span><strong>{analytics.requiredRR == null ? "—" : analytics.requiredRR.toFixed(2)}</strong><small>{analytics.requiredRuns == null ? "batting first" : `${analytics.requiredRuns} runs to win`}</small></article><article><span>BALLS LEFT</span><strong>{analytics.ballsLeft}</strong><small>legal balls</small></article></div>
       <section className="analytics-grid-full"><MiniLine points={rrPoints} label="WORM" accent="var(--blue)" /><Manhattan overRuns={c.overRuns || []} /><MiniLine points={runRatePoints} label="RUN RATE BY OVER" accent="var(--purple)" /></section>
@@ -835,21 +858,14 @@ export function DetailedStatsModal({ innings = [], onClose, origin = null, morph
   </Modal>;
 }
 
-export function ScorecardModal({ innings = [], superOvers = [], onClose, origin = null, morphName = "", manualAdjustments = null }) {
+export function ScorecardModal({ innings = [], superOvers = [], onClose, origin = null, morphName = "", manualAdjustments = null, teams = TEAMS }) {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [detailsOrigin, setDetailsOrigin] = useState(null);
   return <Modal origin={origin} onClose={onClose} className="scorecard-modal" ariaLabel="Scorecard" morphName={morphName}>
     <div className="modal-heading"><div><ComicTitle as="h2">Scorecard</ComicTitle></div><button type="button" className="modal-close-button close-button" aria-label="Close scorecard" onClick={onClose}>Close <span aria-hidden="true">×</span></button></div>
-    <Scorecard innings={innings} superOvers={superOvers} manualAdjustments={manualAdjustments} />
+    <Scorecard innings={innings} superOvers={superOvers} manualAdjustments={manualAdjustments} teams={teams} />
     <button type="button" className="comic-button stats-family modal-details-button" onClick={(e) => morphOpen(e, "detailed-stats-morph", () => { setDetailsOrigin({ x: e.clientX, y: e.clientY }); setDetailsOpen(true); })}>Match stats <span aria-hidden="true">↗</span></button>
-    {detailsOpen && <DetailedStatsModal innings={innings} origin={detailsOrigin} onClose={() => setDetailsOpen(false)} morphName="detailed-stats-morph" />}
+    {detailsOpen && <DetailedStatsModal innings={innings} origin={detailsOrigin} onClose={() => setDetailsOpen(false)} morphName="detailed-stats-morph" manualAdjustments={manualAdjustments} teams={teams} />}
   </Modal>;
 }
 
-export function HandDrawnBat({ className = "" }) {
-  return <svg className={`hand-bat ${className}`} viewBox="0 0 260 620" role="img" aria-label="Cricket bat"><path className="sketch-shadow" d="M111 10 C104 24 101 43 105 68 L114 126 C94 151 76 192 69 251 C60 330 66 434 85 541 C89 566 102 586 129 592 C158 598 181 580 186 553 C206 442 210 325 194 252 C187 207 166 160 145 129 L153 67 C156 41 149 20 139 10 Z"/><path className="sketch-bat" d="M111 9 C104 27 101 47 106 72 L114 126 C94 151 77 192 69 251 C60 330 66 434 85 541 C89 566 102 586 129 592 C158 598 181 580 186 553 C206 442 210 325 194 252 C187 207 166 160 145 129 L153 67 C156 41 149 25 139 9 Z"/><path className="bat-edge" d="M115 127 C94 166 79 210 75 266 C69 360 76 470 91 535 C95 552 106 568 126 573"/><path className="bat-grain" d="M105 202 C132 218 151 225 181 216 M91 273 C123 289 154 292 191 278 M88 352 C122 366 157 368 194 352 M89 430 C122 444 157 444 190 429"/><path className="bat-grip" d="M111 13 C107 28 106 45 109 63 L116 118 L144 119 L150 63 C153 42 149 25 139 12 Z"/><path className="grip-line" d="M109 31 L148 39 M108 47 L147 55 M110 63 L145 70 M112 80 L143 87 M114 97 L141 103"/><path className="bat-crease" d="M130 140 L129 550"/></svg>;
-}
-
-export function HandDrawnBall({ className = "" }) {
-  return <svg className={`hand-ball ${className}`} viewBox="0 0 180 180" role="img" aria-label="Cricket ball"><circle className="ball-shadow" cx="94" cy="98" r="69"/><path className="ball-body" d="M89 26 C126 26 154 50 160 84 C167 120 143 151 108 158 C70 165 34 145 25 112 C16 77 36 42 64 31 C72 28 81 26 89 26 Z"/><path className="ball-seam" d="M43 47 C63 64 71 87 68 109 C65 132 75 148 96 158"/><path className="ball-seam" d="M122 34 C104 55 99 78 105 101 C112 128 124 143 142 149"/><path className="ball-stitch" d="M49 53 L55 48 M57 61 L63 57 M63 70 L69 67 M68 80 L74 78 M69 91 L75 91 M68 103 L74 104 M67 114 L73 117 M70 126 L76 130 M77 137 L82 142 M86 145 L90 151"/></svg>;
-}

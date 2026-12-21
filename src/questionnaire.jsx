@@ -50,6 +50,15 @@ const allTournamentDates = () => {
   return dates;
 };
 const TOURNAMENT_DATES = allTournamentDates();
+// Age on 1 May 2027 (tournament start) derived from DOB; the age select must match.
+const derivedAge = (dob) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dob || ""));
+  if (!m) return null;
+  const [, y, mo, d] = m.map(Number);
+  let age = TOURNAMENT_YEAR - y;
+  if (mo > 5 || (mo === 5 && d > 1)) age -= 1;
+  return age;
+};
 const DATE_START = TOURNAMENT_DATES[0];
 const DATE_END = TOURNAMENT_DATES[TOURNAMENT_DATES.length - 1];
 
@@ -73,8 +82,8 @@ function Field({ id, label, required = false, help, error, children }) {
   </div>;
 }
 
-function SelectField({ id, value, onChange, placeholder, options, invalid = false }) {
-  return <select id={id} value={value} onChange={onChange} required aria-invalid={invalid}>
+function SelectField({ id, value, onChange, placeholder, options, invalid = false, required = true }) {
+  return <select id={id} value={value} onChange={onChange} required={required} aria-invalid={invalid}>
     <option value="">{placeholder || "Select an option"}</option>
     {options.map((option) => <option key={option.value ?? option} value={option.value ?? option}>{option.label ?? option}</option>)}
   </select>;
@@ -307,7 +316,14 @@ export default function QuestionnairePage() {
   };
 
   const update = (id, value) => {
-    setAnswers((current) => ({ ...current, [id]: value }));
+    setAnswers((current) => {
+      const next = { ...current, [id]: value };
+      if (id === "availabilityTimeMode" && value !== "time-range") next.dateAvailabilityDetails = "";
+      if (id === "played2026" && value !== "Yes") next.teamName = "";
+      if (id === "committeeInterest" && value !== "Yes") { next.committeeEveryMatchDay = ""; next.committeeNotice24Hours = ""; next.committeeAreas = []; next.committeeExperience = ""; }
+      if ((id === "age" && Number(value) >= 18) || (id === "dob" && (derivedAge(value) ?? 0) >= 18)) next.guardianConsent = false;
+      return next;
+    });
     setErrors((current) => ({ ...current, [id]: "" }));
     setStatus("");
   };
@@ -317,7 +333,8 @@ export default function QuestionnairePage() {
     if (answers.played2026 === "Yes") ids.push("teamName");
     if (answers.availabilityTimeMode === "time-range") ids.push("dateAvailabilityDetails");
     if (answers.committeeInterest === "Yes") ids.push("committeeEveryMatchDay", "committeeNotice24Hours", "committeeAreas");
-    if (Number(answers.age) < 18 && Number(answers.age) >= 10) ids.push("guardianConsent");
+    const effAge = derivedAge(answers.dob) ?? Number(answers.age);
+    if (effAge < 18 && effAge >= 10) ids.push("guardianConsent");
     return ids;
   }, [answers]);
   const completedCount = requiredChecks.filter((id) => {
@@ -331,7 +348,13 @@ export default function QuestionnairePage() {
     const required = ["name", "email", "age", "dob", "gender", "personalPhone", "guardianPhone", "resides", "cricketPosition", "battingHand", "bowlingStyle", "played2026", "committeeInterest"];
     required.forEach((id) => { if (!String(answers[id] ?? "").trim()) next[id] = "This field is required."; });
     if (answers.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(answers.email.trim())) next.email = "Enter a valid email address.";
-    if (answers.personalPhone && answers.personalPhone.replace(/[^0-9]/g, "").length < 7) next.personalPhone = "Enter a valid phone number.";
+    if (String(answers.name || "").length > 120) next.name = "Use 120 characters or fewer.";
+    if (String(answers.email || "").length > 254) next.email = "Use 254 characters or fewer.";
+    const effAge = derivedAge(answers.dob);
+    if (answers.dob && effAge == null) next.dob = "Enter a valid date of birth.";
+    if (effAge != null && (effAge < 10 || effAge > 18)) next.dob = "GLC27 registration is for ages 10 to 18 on 1 May 2027.";
+    else if (effAge != null && answers.age && Number(answers.age) !== effAge) next.age = `Age must match date of birth (${effAge} on 1 May 2027).`;
+    if (answers.personalPhone && (answers.personalPhone.replace(/[^0-9]/g, "").length < 7 || answers.personalPhone.length > 40 || /[A-Za-z]/.test(answers.personalPhone))) next.personalPhone = "Enter a valid phone number.";
     for (const [id, limit] of Object.entries({
       tournamentSuggestion: OPEN_TEXT_LIMIT,
       cricketExperience: OPEN_TEXT_LIMIT,
@@ -342,7 +365,7 @@ export default function QuestionnairePage() {
     })) {
       if (String(answers[id] || "").length > limit) next[id] = `Use ${limit.toLocaleString("en-IN")} characters or fewer.`;
     }
-    if (answers.guardianPhone && answers.guardianPhone.replace(/[^0-9]/g, "").length < 7) next.guardianPhone = "Enter a valid phone number.";
+    if (answers.guardianPhone && (answers.guardianPhone.replace(/[^0-9]/g, "").length < 7 || answers.guardianPhone.length > 40 || /[A-Za-z]/.test(answers.guardianPhone))) next.guardianPhone = "Enter a valid phone number.";
     if (answers.played2026 === "Yes" && !answers.teamName) next.teamName = "Select the team you represented in 2026.";
     if (!answers.availabilityDates.length) next.availabilityDates = "Select at least one date from the calendar.";
     if (answers.availabilityDates.some((date) => !TOURNAMENT_DATES.includes(date))) next.availabilityDates = "Remove dates outside the registration period.";
@@ -353,7 +376,7 @@ export default function QuestionnairePage() {
       if (answers.committeeNotice24Hours !== "Yes") next.committeeNotice24Hours = "Committee applicants must be available with at least 24 hours' notice.";
       if (!answers.committeeAreas.length) next.committeeAreas = "Select at least one area you can help with.";
     }
-    if (Number(answers.age) < 18 && Number(answers.age) >= 10 && !answers.guardianConsent) next.guardianConsent = "A parent or guardian must agree to this registration.";
+    if (((derivedAge(answers.dob) ?? Number(answers.age)) < 18) && !answers.guardianConsent) next.guardianConsent = "A parent or guardian must agree to this registration.";
     if (!answers.acceptsAvailabilityPolicy) next.acceptsAvailabilityPolicy = "You must accept the availability and scheduling commitment.";
     if (!answers.confirmsAccuracy) next.confirmsAccuracy = "Please confirm that your details are accurate.";
     if (!answers.understandsSelection) next.understandsSelection = "Please acknowledge this statement.";
@@ -369,7 +392,9 @@ export default function QuestionnairePage() {
     if (Object.keys(nextErrors).length) {
       setStatus("Please review the highlighted sections and complete the missing information.");
       window.requestAnimationFrame(() => {
-        document.querySelector(".registration-field.has-error, .registration-date-selector.has-error, .registration-time-block.has-error, .registration-consent-card.has-error, .registration-declarations label.has-error")?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+        const bad = document.querySelector(".registration-field.has-error, .registration-date-selector.has-error, .registration-time-block.has-error, .registration-consent-card.has-error, .registration-declarations label.has-error");
+        bad?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+        bad?.querySelector?.("input, select, textarea, button")?.focus?.({ preventScroll: true });
       });
       return;
     }
@@ -420,7 +445,7 @@ export default function QuestionnairePage() {
       };
       setSubmission(localSubmission);
 
-      const storedAnswers = { ...payload.answers };
+      const storedAnswers = { ...payload.answers, name: String(payload.answers.name).trim(), email: String(payload.answers.email).trim().toLowerCase() };
       delete storedAnswers.website;
       if (!storedAnswers.committeeAreas?.length) delete storedAnswers.committeeAreas;
       const record = {
@@ -493,7 +518,7 @@ export default function QuestionnairePage() {
         <div className="confetti-burst" aria-hidden="true">{Array.from({length:24},(_,i)=><i key={i} style={{"--i":i}} />)}</div><div className="registration-success-art" aria-hidden="true">✓</div>
         <span className="panel-kicker">GLC27 / REGISTRATION</span>
         <ComicTitle as="h2">Registration submitted.</ComicTitle>
-        <p>{submission ? "You are in. Download your PDF and keep your Application ID safe." : "Thank you. Your response has been received."}</p>
+        <p>{submission ? "Form\u2019s in. Download your PDF and keep your Application ID safe." : "Thank you. Your response has been received."}</p>
         {submission && <div className="registration-success-meta"><span>APPLICATION ID</span><strong>{submission.applicationId}</strong><span>REGISTRATION NO.</span><strong>{submission.registrationNumber}</strong><span>Use these with your email to check your status above.</span></div>}
         <div className="registration-success-actions">
           {submission && <button className="comic-button primary" type="button" onClick={downloadPdf}>Download PDF ↓</button>}
@@ -514,13 +539,13 @@ export default function QuestionnairePage() {
           <section className="registration-section registration-section-personal" aria-labelledby="registration-personal-title">
             <SectionHeading id="registration-personal-title" number="01" kicker="PLAYER IDENTITY" title="Personal information" description="Your basic details and a reliable way for the organisers to reach you." mark="ID" />
             <div className="registration-field-grid two-columns">
-              <Field id="reg-name" label="Full name" required error={errors.name}><input id="reg-name" type="text" autoComplete="name" value={answers.name} onChange={(event) => update("name", event.target.value)} aria-invalid={!!errors.name} placeholder="Enter your full name" /></Field>
-              <Field id="reg-email" label="Email address" required help="The organisers may use this address for registration-related communication." error={errors.email}><input id="reg-email" type="email" inputMode="email" autoComplete="email" value={answers.email} onChange={(event) => update("email", event.target.value)} aria-invalid={!!errors.email} placeholder="you@example.com" /></Field>
+              <Field id="reg-name" label="Full name" required error={errors.name}><input id="reg-name" type="text" autoComplete="name" maxLength={120} value={answers.name} onChange={(event) => update("name", event.target.value)} aria-invalid={!!errors.name} placeholder="Enter your full name" /></Field>
+              <Field id="reg-email" label="Email address" required help="The organisers may use this address for registration-related communication." error={errors.email}><input id="reg-email" type="email" inputMode="email" autoComplete="email" maxLength={254} value={answers.email} onChange={(event) => update("email", event.target.value)} aria-invalid={!!errors.email} placeholder="you@example.com" /></Field>
               <Field id="reg-age" label="Age" required error={errors.age}><SelectField id="reg-age" value={answers.age} onChange={(event) => update("age", event.target.value)} placeholder="Select age" options={AGE_OPTIONS} invalid={!!errors.age} /></Field>
-              <Field id="reg-dob" label="Date of birth" required error={errors.dob}><input id="reg-dob" type="date" value={answers.dob} onChange={(event) => update("dob", event.target.value)} aria-invalid={!!errors.dob} /></Field>
+              <Field id="reg-dob" label="Date of birth" required error={errors.dob}><input id="reg-dob" type="date" min="2008-05-02" max="2017-05-01" value={answers.dob} onChange={(event) => update("dob", event.target.value)} aria-invalid={!!errors.dob} /></Field>
               <Field id="reg-gender" label="Gender" required error={errors.gender}><SelectField id="reg-gender" value={answers.gender} onChange={(event) => update("gender", event.target.value)} placeholder="Select gender" options={["Male", "Female"]} invalid={!!errors.gender} /></Field>
-              <Field id="reg-personal-phone" label="Phone number (personal)" required help="Include the country code when needed." error={errors.personalPhone}><input id="reg-personal-phone" type="tel" inputMode="tel" autoComplete="tel" value={answers.personalPhone} onChange={(event) => update("personalPhone", event.target.value)} aria-invalid={!!errors.personalPhone} placeholder="e.g. +91 98765 43210" /></Field>
-              <Field id="reg-guardian-phone" label="Phone number (guardian)" required help="A parent or guardian's reachable number." error={errors.guardianPhone}><input id="reg-guardian-phone" type="tel" inputMode="tel" value={answers.guardianPhone} onChange={(event) => update("guardianPhone", event.target.value)} aria-invalid={!!errors.guardianPhone} placeholder="Guardian's contact number" /></Field>
+              <Field id="reg-personal-phone" label="Phone number (personal)" required help="Include the country code when needed." error={errors.personalPhone}><input id="reg-personal-phone" type="tel" inputMode="tel" autoComplete="tel" maxLength={40} value={answers.personalPhone} onChange={(event) => update("personalPhone", event.target.value)} aria-invalid={!!errors.personalPhone} placeholder="e.g. +91 98765 43210" /></Field>
+              <Field id="reg-guardian-phone" label="Phone number (guardian)" required help="A parent or guardian's reachable number." error={errors.guardianPhone}><input id="reg-guardian-phone" type="tel" inputMode="tel" maxLength={40} value={answers.guardianPhone} onChange={(event) => update("guardianPhone", event.target.value)} aria-invalid={!!errors.guardianPhone} placeholder="Guardian's contact number" /></Field>
             </div>
           </section>
 
@@ -540,7 +565,7 @@ export default function QuestionnairePage() {
                 <SelectField id="reg-bowling-style" value={answers.bowlingStyle} onChange={(event) => update("bowlingStyle", event.target.value)} placeholder="Select bowling style" options={["Fast", "Medium pace", "Spin", "Do not bowl"]} invalid={!!errors.bowlingStyle} />
               </Field>
               <Field id="reg-years-playing" label="How long have you played cricket?" help="Optional — helps us understand your experience.">
-                <SelectField id="reg-years-playing" value={answers.yearsPlaying} onChange={(event) => update("yearsPlaying", event.target.value)} placeholder="Select experience" options={["Less than 1 year", "1–3 years", "3–5 years", "More than 5 years"]} />
+                <SelectField id="reg-years-playing" value={answers.yearsPlaying} onChange={(event) => update("yearsPlaying", event.target.value)} placeholder="Select experience" options={["Less than 1 year", "1–3 years", "3–5 years", "More than 5 years"]} required={false} />
               </Field>
               <Field id="reg-played-2026" label="Did you play in GLT10CUP 2026?" required error={errors.played2026}>
                 <div id="reg-played-2026" role="group" aria-labelledby="reg-played-2026-label" className="registration-choice-row"><label className={answers.played2026 === "Yes" ? "is-active" : ""}><input type="radio" name="played2026" value="Yes" checked={answers.played2026 === "Yes"} onChange={() => update("played2026", "Yes")} />Yes</label><label className={answers.played2026 === "No" ? "is-active" : ""}><input type="radio" name="played2026" value="No" checked={answers.played2026 === "No"} onChange={() => setAnswers((current) => ({ ...current, played2026: "No", teamName: "", tournamentSuggestion: "" }))} />No</label></div>
@@ -621,7 +646,7 @@ export default function QuestionnairePage() {
               <label className={errors.confirmsAccuracy ? "has-error" : ""}><input type="checkbox" checked={answers.confirmsAccuracy} onChange={(event) => update("confirmsAccuracy", event.target.checked)} /><span><b>My registration details are accurate.</b><small>I have checked my personal details, cricket profile and availability.</small>{errors.confirmsAccuracy && <em>{errors.confirmsAccuracy}</em>}</span>{errors.confirmsAccuracy && <strong className="registration-error-bang" aria-hidden="true">!!!</strong>}</label>
               <label className={errors.understandsSelection ? "has-error" : ""}><input type="checkbox" checked={answers.understandsSelection} onChange={(event) => update("understandsSelection", event.target.checked)} /><span><b>I understand that registration does not guarantee selection.</b><small>Participation and final selection remain subject to the organisers' process.</small>{errors.understandsSelection && <em>{errors.understandsSelection}</em>}</span>{errors.understandsSelection && <strong className="registration-error-bang" aria-hidden="true">!!!</strong>}</label>
               <label className={errors.contactConsent ? "has-error" : ""}><input type="checkbox" checked={answers.contactConsent} onChange={(event) => update("contactConsent", event.target.checked)} /><span><b>The organisers may contact me about GLC27.</b><small>This consent covers registration, scheduling and tournament-related communication.</small>{errors.contactConsent && <em>{errors.contactConsent}</em>}</span>{errors.contactConsent && <strong className="registration-error-bang" aria-hidden="true">!!!</strong>}</label>
-              {Number(answers.age) < 18 && Number(answers.age) >= 10 && <label className={errors.guardianConsent ? "has-error" : ""}><input type="checkbox" checked={answers.guardianConsent} onChange={(event) => update("guardianConsent", event.target.checked)} /><span><b>My parent or guardian is aware of and agrees to this registration.</b><small>Required for applicants under 18.</small>{errors.guardianConsent && <em>{errors.guardianConsent}</em>}</span>{errors.guardianConsent && <strong className="registration-error-bang" aria-hidden="true">!!!</strong>}</label>}
+              {(derivedAge(answers.dob) ?? Number(answers.age)) < 18 && Number(answers.age) >= 10 && <label className={errors.guardianConsent ? "has-error" : ""}><input type="checkbox" checked={answers.guardianConsent} onChange={(event) => update("guardianConsent", event.target.checked)} /><span><b>My parent or guardian is aware of and agrees to this registration.</b><small>Required for applicants under 18.</small>{errors.guardianConsent && <em>{errors.guardianConsent}</em>}</span>{errors.guardianConsent && <strong className="registration-error-bang" aria-hidden="true">!!!</strong>}</label>}
             </div>
             <Field id="reg-other-notes" label="Anything else the organisers should know?" help={`Optional — ${ADDITIONAL_NOTES_LIMIT.toLocaleString("en-IN")} characters maximum.`}><textarea id="reg-other-notes" rows="3" value={answers.otherNotes || ""} onChange={(event) => update("otherNotes", event.target.value)} maxLength={ADDITIONAL_NOTES_LIMIT} placeholder="Additional information (optional)..." /></Field>
           </section>

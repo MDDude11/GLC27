@@ -41,6 +41,11 @@ export function deliveryDescription(d) {
 // Over-end swap is applied last, flipping the incoming slot too.
 export function nextEnds({ striker = "", nonStriker = "", dismissed = "", outEnd = "", crossings = 0, overEnded = false, solo = false } = {}) {
   let s = striker, ns = nonStriker, incomingSlot = "";
+  if (solo && !dismissed) {
+    // Last batter alone: always on strike, odd runs / over end never move
+    // them to the empty end (that left the scorer with no striker).
+    return { striker: striker || nonStriker || "", nonStriker: "", incomingSlot: "" };
+  }
   if (dismissed && solo) {
     const survivor = dismissed === striker ? nonStriker : striker;
     return { striker: survivor || "", nonStriker: "", incomingSlot: "solo" };
@@ -84,31 +89,41 @@ export function repairLiveForTeams(stage, teams = TEAMS) {
   return { ...stage, live: { ...live, striker, nonStriker, bowler } };
 }
 
-const inningsCache = new WeakMap();
 
 // Firebase Realtime Database can return list-shaped data as an object.
 // Normalize it before any scoring logic iterates over the delivery list.
+// RTDB returns sparse lists as objects; normalize any list field.
+export function normalizeList(value = []) {
+  if (Array.isArray(value)) return value.filter((item) => item != null);
+  if (!value || typeof value !== "object") return [];
+  const entries = Object.entries(value).filter(([, item]) => item != null);
+  if (entries.length && entries.every(([key]) => /^\d+$/.test(key))) entries.sort(([a],[b]) => Number(a)-Number(b));
+  return entries.map(([, item]) => item);
+}
+export function sanitizeDelivery(d = {}) {
+  const retired = Boolean(d.retired);
+  const dead = Boolean(d.deadBall) && !retired;
+  const wide = Boolean(d.wide) && !dead;
+  const noBall = Boolean(d.noBall) && !wide && !dead;
+  const runs = dead ? 0 : Math.max(0, Math.min(6, Math.round(Number(d.runs) || 0)));
+  return { ...d, runs, wide, noBall, deadBall: dead || retired,
+    wicket: Boolean(d.wicket) && !dead && !retired };
+}
 export function normalizeDeliveries(value = []) {
-  if (Array.isArray(value)) return value.filter(Boolean);
+  if (Array.isArray(value)) return value.filter(Boolean).map(sanitizeDelivery);
   if (!value || typeof value !== "object") return [];
 
   const entries = Object.entries(value).filter(([, delivery]) => delivery != null);
   const numericKeys = entries.length > 0 && entries.every(([key]) => /^\d+$/.test(key));
   if (numericKeys) entries.sort(([a], [b]) => Number(a) - Number(b));
-  return entries.map(([, delivery]) => delivery);
+  return entries.map(([, delivery]) => sanitizeDelivery(delivery));
 }
 
 export function computeInnings(deliveries = [], options = {}) {
   const maxOvers = Number(options.maxOvers) > 0 ? Number(options.maxOvers) : MAX_OVERS;
   const maxWickets = Number(options.maxWickets) > 0 ? Number(options.maxWickets) : MAX_WICKETS;
   const manualAdjustment = Number(options.manualAdjustment) || 0;
-  const cacheKey = `${maxOvers}:${maxWickets}:manual=${manualAdjustment}`;
   const list = normalizeDeliveries(deliveries);
-  if (Array.isArray(list)) {
-    const cachedMap = inningsCache.get(list);
-    const cached = cachedMap?.get(cacheKey);
-    if (cached) return cached;
-  }
   let runs = 0;
   let wickets = 0;
   let legal = 0;
@@ -194,14 +209,6 @@ export function computeInnings(deliveries = [], options = {}) {
     extras
   };
 
-  if (Array.isArray(list)) {
-    let cachedMap = inningsCache.get(list);
-    if (!cachedMap) {
-      cachedMap = new Map();
-      inningsCache.set(list, cachedMap);
-    }
-    cachedMap.set(cacheKey, result);
-  }
   return result;
 }
 
@@ -220,6 +227,7 @@ export function describeResult(match, options = {}) {
   const b = computeInnings(match.innings[1]?.deliveries || [], { ...options, manualAdjustment: Number(manualAdjustments[bTeam]) || 0 });
   const t1 = aTeam;
   const t2 = bTeam;
+  if (!match.innings?.[0] || !match.innings?.[1]) return { winner: "", desc: "" };
   if (b.runs > a.runs) return { winner: t2, desc: `${t2} won by ${Math.max(0, maxWickets - b.wickets)} wicket${maxWickets - b.wickets === 1 ? "" : "s"}` };
   if (a.runs > b.runs) return { winner: t1, desc: `${t1} won by ${a.runs - b.runs} run${a.runs - b.runs === 1 ? "" : "s"}` };
   return { winner: "tie", desc: "Match tied" };
@@ -247,15 +255,17 @@ export function activeBatters(state) {
 }
 
 export function fallOfWickets(deliveries = []) {
-  let runs = 0, wickets = 0;
+  let runs = 0, wickets = 0, legal = 0;
   const falls = [];
   for (const d of normalizeDeliveries(deliveries)) {
     runs += deliveryTotal(d);
+    if (isLegal(d)) legal += 1;
     if (isRecordedWicket(d)) {
       wickets += 1;
       falls.push({
         dismissed: d.dismissed || "Unknown",
-        wicketType: d.wicketType || "Out",
+        wicketType: d.wicketType || d.retirementType || "Out",
+        overBall: `${Math.floor(Math.max(0, legal - (isLegal(d) ? 1 : 0)) / 6)}.${(Math.max(0, legal - (isLegal(d) ? 1 : 0)) % 6) + (isLegal(d) ? 1 : 0)}`,
         bowler: d.wicketType === "Run Out" ? "" : d.bowler || "",
         fielder: d.fielder || "",
         score: runs,
@@ -355,6 +365,6 @@ export function inningsAnalytics(innings, target = null, options = {}) {
   const requiredRuns = target == null ? null : Math.max(0, target - score.runs);
   const ballsLeft = Math.max(0, maxOvers * 6 - score.legal);
   const requiredRR = requiredRuns != null && ballsLeft ? requiredRuns / (ballsLeft / 6) : null;
-  const futureRates = [4, 5, 6, 7, 8, 10, 12].map((rate) => ({ rate, projectedRuns: Math.round(score.runs + (ballsLeft / 6) * rate), chaseFinish: requiredRuns == null ? null : requiredRuns <= (ballsLeft / 6) * rate ? Math.ceil(requiredRuns / rate) : null }));
+  const futureRates = [4, 5, 6, 7, 8, 10, 12].map((rate) => ({ rate, projectedRuns: Math.round(score.runs + (ballsLeft / 6) * rate), chaseFinish: requiredRuns == null ? null : requiredRuns <= (ballsLeft / 6) * rate ? Math.ceil(requiredRuns / (rate / 6)) : null }));
   return { score, currentRR, requiredRuns, ballsLeft, requiredRR, futureRates };
 }

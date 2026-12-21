@@ -20,27 +20,43 @@ function pdfEscape(value) {
   return ascii(value).replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
 }
 
-function wrap(value, maxChars = 88) {
+// Helvetica advance widths (em fractions, AFM) so lines never run off page.
+function charEm(ch) {
+  if (ch === " ") return 0.278;
+  if ("ilj.,:;'|!".includes(ch)) return 0.278;
+  if ("ftr()[]{}-".includes(ch)) return 0.333;
+  if (ch === "I") return 0.278;
+  if (ch === "M") return 0.833;
+  if (ch === "W") return 0.944;
+  if (ch === "m") return 0.833;
+  if (ch === "w") return 0.722;
+  if (ch === "@") return 0.975;
+  if (/[0-9]/.test(ch)) return 0.556;
+  if (/[A-Z]/.test(ch)) return 0.667;
+  return 0.5;
+}
+const textWidth = (value, size) => [...String(value)].reduce((sum, ch) => sum + charEm(ch), 0) * size;
+function wrap(value, maxWidth = BODY_WIDTH, size = 10) {
   const paragraphs = ascii(value).split("\n");
   const lines = [];
   for (const paragraph of paragraphs) {
     const words = paragraph.split(/\s+/).filter(Boolean);
-    if (!words.length) {
-      lines.push("");
-      continue;
-    }
+    if (!words.length) { lines.push(""); continue; }
     let line = "";
+    const pushWord = (word) => {
+      let rest = word;
+      while (textWidth(rest, size) > maxWidth) {
+        let cut = rest.length;
+        while (cut > 1 && textWidth(rest.slice(0, cut), size) > maxWidth) cut -= 1;
+        lines.push(rest.slice(0, cut));
+        rest = rest.slice(cut);
+      }
+      return rest;
+    };
     for (const word of words) {
-      if (!line) line = word;
-      else if (`${line} ${word}`.length <= maxChars) line += ` ${word}`;
-      else {
-        lines.push(line);
-        line = word;
-      }
-      while (line.length > maxChars) {
-        lines.push(line.slice(0, maxChars));
-        line = line.slice(maxChars);
-      }
+      if (!line) line = pushWord(word);
+      else if (textWidth(`${line} ${word}`, size) <= maxWidth) line += ` ${word}`;
+      else { lines.push(line); line = pushWord(word); }
     }
     if (line) lines.push(line);
   }
@@ -64,7 +80,7 @@ export function buildRegistrationPdf(submission) {
 
   const addRaw = (command) => commands.push(command);
   const text = (value, { size = 10, bold = false, color = "0.10 0.09 0.07", x = LEFT, gap = 14 } = {}) => {
-    const lines = wrap(value, Math.max(28, Math.floor((BODY_WIDTH - (x - LEFT)) / (size * 0.51))));
+    const lines = wrap(value, BODY_WIDTH - (x - LEFT), size);
     for (const line of lines) {
       if (y > 770) newPage();
       addRaw(`${color} rg BT /${bold ? "F2" : "F1"} ${size} Tf 1 0 0 1 ${x} ${PAGE_HEIGHT - y} Tm (${pdfEscape(line)}) Tj ET`);
@@ -213,10 +229,6 @@ export function registrationPdfFilename(name = "Player") {
   return `GLC27-Registration-${player}.pdf`;
 }
 
-export function downloadRegistrationPdf(submission) {
-  const bytes = buildRegistrationPdf(submission);
-  return downloadPdfBytes(bytes, registrationPdfFilename(submission?.answers?.name));
-}
 
 export function pdfBytesToBase64(bytes) {
   let binary = "";

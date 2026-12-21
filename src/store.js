@@ -9,6 +9,7 @@ import {
 import {
   clone,
   normalizeDeliveries,
+  normalizeList,
   playerStatsForMatch
 } from "./engine.js";
 
@@ -17,6 +18,7 @@ import {
   subscribeFirebaseMatch,
   writeFirebaseMatch,
   getFirebaseInternalMatch,
+  getFirebaseMatch,
   listFirebaseInternalMatches,
   seedFirebaseInternalMatch,
   writeFirebaseInternalMatch,
@@ -63,7 +65,13 @@ function readWriteQueue() {
       }
     } catch {}
   }
-  return [...merged.values()];
+  const queue = [...merged.values()];
+  // Migrate once: legacy keys must not resurrect flushed entries forever.
+  try {
+    for (const key of [...PREVIOUS_WRITE_QUEUE_KEYS, ...LEGACY_WRITE_QUEUE_KEYS]) localStorage.removeItem(key);
+    localStorage.setItem(WRITE_QUEUE_KEY, JSON.stringify(queue));
+  } catch {}
+  return queue;
 }
 
 function saveWriteQueue(queue) {
@@ -111,14 +119,11 @@ export async function flushPendingWrites() {
 
 
 function normalizeSuperOvers(value) {
-  if (!Array.isArray(value)) return [];
-  return value.map((stage, index) => ({
+  return normalizeList(value).map((stage, index) => ({
     ...stage,
     index: index + 1,
     stage: "superOver",
-    innings: Array.isArray(stage?.innings)
-      ? stage.innings.map((inn) => ({ ...inn, deliveries: normalizeDeliveries(inn?.deliveries) }))
-      : [],
+    innings: normalizeList(stage?.innings).map((inn) => ({ ...inn, deliveries: normalizeDeliveries(inn?.deliveries) })),
     live: { ...emptyMatch().live, ...(stage?.live || {}) },
     manualAdjustments: { ...(stage?.manualAdjustments || {}) }
   }));
@@ -134,12 +139,7 @@ function normalizeStore(parsed) {
     normalized.matches[id] = {
       ...emptyMatch(),
       ...match,
-      innings: Array.isArray(match?.innings)
-        ? match.innings.map((inn) => ({
-            ...inn,
-            deliveries: normalizeDeliveries(inn?.deliveries)
-          }))
-        : [],
+      innings: normalizeList(match?.innings).map((inn) => ({ ...inn, deliveries: normalizeDeliveries(inn?.deliveries) })),
       live: {
         ...emptyMatch().live,
         ...(match.live || {})
@@ -153,17 +153,13 @@ function normalizeStore(parsed) {
 }
 
 function persistLocalStore(store) {
-  localStorage.setItem(
-    STORAGE_KEY,
-    JSON.stringify(store)
-  );
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(store)); }
+  catch { try { window.dispatchEvent(new CustomEvent("glt-storage-error")); } catch {} }
 }
 
 function persistInternalStore(store) {
-  localStorage.setItem(
-    INTERNAL_STORAGE_KEY,
-    JSON.stringify(store)
-  );
+  try { localStorage.setItem(INTERNAL_STORAGE_KEY, JSON.stringify(store)); }
+  catch { try { window.dispatchEvent(new CustomEvent("glt-storage-error")); } catch {} }
 }
 
 export function loadStore() {
@@ -182,10 +178,8 @@ export function loadStore() {
         )
       );
 
-      if (
-        parsed?.matches?.D1 &&
-        parsed?.matches?.D2
-      ) {
+      if (parsed?.matches && Object.keys(parsed.matches).length) {
+        for (const id of Object.keys(MATCHES)) parsed.matches[id] ||= emptyMatch();
         if (key !== STORAGE_KEY) {
           persistLocalStore(parsed);
         }
@@ -224,12 +218,7 @@ function normalizeInternalStore(parsed) {
         ...(match?.live || {})
       },
 
-      innings: Array.isArray(match?.innings)
-        ? match.innings.map((inn) => ({
-            ...inn,
-            deliveries: normalizeDeliveries(inn?.deliveries)
-          }))
-        : [],
+      innings: normalizeList(match?.innings).map((inn) => ({ ...inn, deliveries: normalizeDeliveries(inn?.deliveries) })),
       superOvers: normalizeSuperOvers(match?.superOvers)
     };
   }
@@ -403,9 +392,7 @@ function syncInternalMatch(matchId, match) {
 
   const normalizedMatch = {
     ...match,
-    innings: Array.isArray(match?.innings)
-      ? match.innings.map((inn) => ({ ...inn, deliveries: normalizeDeliveries(inn?.deliveries) }))
-      : [],
+    innings: normalizeList(match?.innings).map((inn) => ({ ...inn, deliveries: normalizeDeliveries(inn?.deliveries) })),
     superOvers: normalizeSuperOvers(match?.superOvers)
   };
 
@@ -484,14 +471,7 @@ function normalizeInternalRemoteMatch(
       remote.teams ||
       {},
 
-    innings:
-      Array.isArray(remote.innings)
-        ? remote.innings.map((inn) => ({
-            ...inn,
-
-            deliveries: normalizeDeliveries(inn?.deliveries)
-          }))
-        : [],
+    innings: normalizeList(remote.innings).map((inn) => ({ ...inn, deliveries: normalizeDeliveries(inn?.deliveries) })),
 
     live: {
       ...emptyMatch().live,
@@ -739,9 +719,7 @@ export async function commitMatchUpdate(id, updater, { requireLiveStart = false 
     : { ...current, ...(updater || {}) };
   const normalizedNextBase = {
     ...nextBase,
-    innings: Array.isArray(nextBase?.innings)
-      ? nextBase.innings.map((inn) => ({ ...inn, deliveries: normalizeDeliveries(inn?.deliveries) }))
-      : [],
+    innings: normalizeList(nextBase?.innings).map((inn) => ({ ...inn, deliveries: normalizeDeliveries(inn?.deliveries) })),
     superOvers: normalizeSuperOvers(nextBase?.superOvers),
     live: { ...emptyMatch().live, ...(nextBase?.live || {}) }
   };
@@ -766,8 +744,8 @@ export async function commitMatchUpdate(id, updater, { requireLiveStart = false 
   await writeFirebaseMatchInOrder(id, next);
 
   if (requireLiveStart) {
-    const verified = await getFirebaseInternalMatch(id);
-    if (!verified || verified.status !== "live" || !Array.isArray(verified.innings) || verified.innings.length < 1) {
+    const verified = internal ? await getFirebaseInternalMatch(id) : await getFirebaseMatch(id);
+    if (!verified || verified.status !== "live" || normalizeList(verified.innings).length < 1) {
       throw new Error(`Firebase did not verify the live start for ${id}.`);
     }
   }
@@ -817,9 +795,7 @@ export function patchMatch(id, updater) {
   store.matches[id] = {
     ...nextBase,
     id,
-    innings: Array.isArray(nextBase?.innings)
-      ? nextBase.innings.map((inn) => ({ ...inn, deliveries: normalizeDeliveries(inn?.deliveries) }))
-      : [],
+    innings: normalizeList(nextBase?.innings).map((inn) => ({ ...inn, deliveries: normalizeDeliveries(inn?.deliveries) })),
     superOvers: normalizeSuperOvers(nextBase?.superOvers),
     revision: nextRevision(previous),
     updatedAt: new Date().toISOString()

@@ -1,4 +1,4 @@
-import { sitePath, isAndroid, isStandalonePWA } from "./data.js";
+import { sitePath, isAndroid, isIOS, isStandalonePWA, loadSettings } from "./data.js";
 import { useEffect, useState } from "react";
 import { SiteFrame } from "./components.jsx";
 
@@ -14,10 +14,12 @@ export default function HomePage() {
   const [lineIndex, setLineIndex] = useState(0);
   const [installPrompt, setInstallPrompt] = useState(null);
   const [installed, setInstalled] = useState(() => isStandalonePWA());
+  const [installHint, setInstallHint] = useState("");
   const line = LANDING_LINES[lineIndex];
 
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined;
+    const s = loadSettings();
+    if (s.reduceMotion || s.makeAppFaster || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined;
     const timer = window.setTimeout(() => {
       setLineIndex((current) => (current + 1) % LANDING_LINES.length);
     }, line.duration);
@@ -40,7 +42,7 @@ export default function HomePage() {
       setInstallPrompt(null);
       return;
     }
-    window.alert("Chrome: ⋮ → Install app, or Add to Home screen.");
+    setInstallHint(isIOS() ? "Share → Add to Home Screen." : "Chrome: ⋮ → Install app, or Add to Home screen.");
   };
 
   return <SiteFrame active="home">
@@ -52,7 +54,8 @@ export default function HomePage() {
           <p className={`landing-subtitle landing-carousel${line.hot ? " landing-carousel-hot" : ""}`} key={line.text}>{line.text}</p>
         </div>
         <a className="comic-button enter-website landing-enter" href={sitePath("/glc27")}>Enter GLC27 <span aria-hidden="true">↗</span></a>
-        {isAndroid() && !installed && <button type="button" className="comic-button landing-install" onClick={install}>Install app <span aria-hidden="true">↗</span></button>}
+        {!installed && (isAndroid() || isIOS()) && <button type="button" className="comic-button landing-install" onClick={install}>Install app <span aria-hidden="true">↗</span></button>}
+        {installHint && <p className="landing-install-hint" role="status">{installHint}</p>}
       </section>
     </main>
   </SiteFrame>;

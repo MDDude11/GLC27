@@ -75,7 +75,6 @@ export const DEFAULT_SETTINGS = {
   soundEffects: false,
   clickVibration: true,
   compactMode: false,
-  largeText: false,
   textSize: 1,
   disableThemedChrome: false,
   makeAppFaster: false,
@@ -106,6 +105,8 @@ export function loadSettings() {
         ...(needsTextSizeMigration ? { textSize: 1 } : {}),
         ...(needsAppSettingsMigration ? { disableThemedChrome: false, makeAppFaster: false, fullScreen: false, notifications: false, keepAwake: false, reduceBackground: false, autoOpenLastMatch: false, confirmLeaveScorer: false, pinLiveScores: false } : {})
       };
+      delete merged.largeText;
+      if (!["yellow","peach","mint","sky","lavender","rose","cobalt","scarlet","teal"].includes(merged.themeColor)) merged.themeColor = "yellow";
       if (needsSoundDefaultMigration) localStorage.setItem(SOUND_SETTINGS_VERSION_KEY, "4");
       if (needsTextSizeMigration) localStorage.setItem(TEXT_SIZE_SETTINGS_VERSION_KEY, "1");
       if (needsAppSettingsMigration) localStorage.setItem(APP_SETTINGS_VERSION_KEY, "2");
@@ -133,6 +134,8 @@ export function loadSettings() {
         JSON.stringify(migrated)
       );
       localStorage.setItem(SOUND_SETTINGS_VERSION_KEY, "4");
+      localStorage.setItem(TEXT_SIZE_SETTINGS_VERSION_KEY, "1");
+      localStorage.setItem(APP_SETTINGS_VERSION_KEY, "2");
 
       return migrated;
     }
@@ -143,11 +146,9 @@ export function loadSettings() {
 
 export function saveSettings(settings) {
   if (typeof window === "undefined") return;
-
-  localStorage.setItem(
-    SETTINGS_KEY,
-    JSON.stringify(settings)
-  );
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch {}
 
   window.dispatchEvent(
     new CustomEvent("glt-settings-updated", {
@@ -167,8 +168,6 @@ export function applySettingsToDocument(settings) {
   root.dataset.compact =
     settings.compactMode ? "1" : "0";
 
-  root.dataset.largeText =
-    settings.largeText ? "1" : "0";
   root.dataset.fastApp = settings.makeAppFaster ? "1" : "0";
   root.dataset.reduceBackground = settings.reduceBackground ? "1" : "0";
   root.dataset.disableThemedChrome = settings.disableThemedChrome ? "1" : "0";
@@ -178,7 +177,7 @@ export function applySettingsToDocument(settings) {
   root.style.setProperty("--text-scale", String(textSize));
   root.dataset.textSize = String(textSize);
 
-  root.dataset.accent = settings.themeColor || "yellow";
+  root.dataset.accent = ["yellow","peach","mint","sky","lavender","rose","cobalt","scarlet","teal"].includes(settings.themeColor) ? settings.themeColor : "yellow";
 }
 
 export const TEAMS = {

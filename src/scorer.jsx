@@ -13,7 +13,7 @@ import {
   scorerPath,
   sitePath
 } from "./data.js";
-import { clone, computeInnings, describeResult, repairLiveForTeams, nextEnds, deliveryLabel } from "./engine.js";
+import { clone, computeInnings, describeResult, repairLiveForTeams, nextEnds, deliveryLabel, normalizeList } from "./engine.js";
 import { signInAdmin, observeAdminAuth } from "./firebase.js";
 import { startAdminSession, endAdminSession } from "./admin.js";
 import { getMatch, patchMatch, commitMatchUpdate, useLiveMatchState, resolveMatchFixture } from "./store.js";
@@ -95,9 +95,7 @@ function normaliseStage(raw, index, teams = TEAMS) {
     ...(raw || {}),
     index,
     stage: "superOver",
-    innings: Array.isArray(raw?.innings)
-      ? raw.innings.map((inn) => ({ ...inn, deliveries: deliveryList(inn?.deliveries), maxOvers: SUPER_OVER_MAX_OVERS, maxWickets: SUPER_OVER_MAX_WICKETS }))
-      : [],
+    innings: normalizeList(raw?.innings).map((inn) => ({ ...inn, deliveries: deliveryList(inn?.deliveries), maxOvers: SUPER_OVER_MAX_OVERS, maxWickets: SUPER_OVER_MAX_WICKETS })),
     live: { ...fallback.live, ...(raw?.live || {}) },
     maxOvers: SUPER_OVER_MAX_OVERS,
     maxWickets: SUPER_OVER_MAX_WICKETS
@@ -105,7 +103,7 @@ function normaliseStage(raw, index, teams = TEAMS) {
 }
 
 function stageResult(stage) {
-  return stage?.innings?.length >= 2 ? describeResult(stage, { maxOvers: SUPER_OVER_MAX_OVERS, maxWickets: SUPER_OVER_MAX_WICKETS }) : null;
+  return normalizeList(stage?.innings).length >= 2 ? describeResult({ ...stage, innings: normalizeList(stage.innings) }, { maxOvers: SUPER_OVER_MAX_OVERS, maxWickets: SUPER_OVER_MAX_WICKETS, manualAdjustments: stage.manualAdjustments || {} }) : null;
 }
 
 export default function ScorerPage({ matchId, superOverIndex = 0 }) {
@@ -227,12 +225,12 @@ function ScorerDesk({ matchId, fixture, superOverIndex }) {
   const [expandedExtra, setExpandedExtra] = useState("");
   const preparingSuperRef = useRef(false);
 
-  const rootSuperOvers = useMemo(() => Array.isArray(state?.superOvers) ? state.superOvers.map((stage, index) => normaliseStage(stage, index + 1, teams)) : [], [state?.superOvers, teams]);
+  const rootSuperOvers = useMemo(() => normalizeList(state?.superOvers).map((stage, index) => normaliseStage(stage, index + 1, teams)), [state?.superOvers, teams]);
   const baseCurrentStage = isSuper ? (rootSuperOvers[superOverIndex - 1] || emptyStage(superOverIndex)) : {
     index: 0,
     stage: "main",
     status: state?.status || "upcoming",
-    innings: Array.isArray(state?.innings) ? state.innings : [],
+    innings: normalizeList(state?.innings),
     live: state?.live || emptyLive(),
     result: state?.result || null,
     maxOvers: MAX_OVERS,
@@ -253,16 +251,14 @@ function ScorerDesk({ matchId, fixture, superOverIndex }) {
     return { ...baseCurrentStage, live: { ...live, striker: stageRemaining[0], nonStriker: "" } };
   })();
 
-  const stageInnings = useMemo(() => Array.isArray(currentStage?.innings)
-    ? currentStage.innings.map((inn) => ({ ...inn, deliveries: deliveryList(inn?.deliveries), maxOvers: isSuper ? SUPER_OVER_MAX_OVERS : MAX_OVERS, maxWickets: isSuper ? SUPER_OVER_MAX_WICKETS : MAX_WICKETS }))
-    : [], [currentStage?.innings, isSuper]);
+  const stageInnings = useMemo(() => normalizeList(currentStage?.innings).map((inn) => ({ ...inn, deliveries: deliveryList(inn?.deliveries), maxOvers: isSuper ? SUPER_OVER_MAX_OVERS : MAX_OVERS, maxWickets: isSuper ? SUPER_OVER_MAX_WICKETS : MAX_WICKETS })), [currentStage?.innings, isSuper]);
   const currentInn = stageInnings.at(-1);
   const maxOvers = isSuper ? SUPER_OVER_MAX_OVERS : MAX_OVERS;
   const maxWickets = isSuper ? SUPER_OVER_MAX_WICKETS : MAX_WICKETS;
   const stageManualAdjustments = isSuper ? (currentStage.manualAdjustments || {}) : (state.manualAdjustments?.main || {});
   const score = useMemo(() => currentInn ? computeInnings(currentInn.deliveries, { maxOvers, maxWickets, manualAdjustment: Number(stageManualAdjustments[currentInn.battingTeam]) || 0 }) : { runs: 0, wickets: 0, legal: 0, overs: 0, balls: 0, batters: {}, bowlers: {} }, [currentInn, maxOvers, maxWickets, stageManualAdjustments]);
   const firstScore = useMemo(() => stageInnings[0] ? computeInnings(stageInnings[0].deliveries, { maxOvers, maxWickets, manualAdjustment: Number(stageManualAdjustments[stageInnings[0].battingTeam]) || 0 }) : null, [stageInnings, maxOvers, maxWickets, stageManualAdjustments]);
-  const target = stageInnings.length > 1 && firstScore ? firstScore.runs + 1 : null;
+  const target = firstScore && (stageInnings.length > 1 || (isSuper ? currentStage.status : state.status) === "innings2") ? firstScore.runs + 1 : null;
   const battingTeam = currentInn?.battingTeam || (stageInnings.length ? stageInnings[0].battingTeam : (isSuper ? "" : fixture.t1));
   const bowlingTeam = currentInn?.bowlingTeam || (battingTeam === fixture.t1 ? fixture.t2 : fixture.t1);
   const activeBattingPlayers = teams[battingTeam]?.players || [];
@@ -275,7 +271,8 @@ function ScorerDesk({ matchId, fixture, superOverIndex }) {
   const remainingPlayers = useMemo(() => activeBattingPlayers.filter((p) => !dismissedPlayers.includes(p)), [activeBattingPlayers, dismissedPlayers]);
   const soloBatter = isLive && remainingPlayers.length <= 1;
   const retiredHurt = unique(currentStage?.live?.retiredHurt || (isSuper ? [] : state?.live?.retiredHurt || []));
-  const canReturnHurt = retiredHurt.length > 0 && score.wickets >= 2;
+  const noEligibleBatter = isLive && !currentStage.live.striker && remainingPlayers.length === 0;
+  const canReturnHurt = retiredHurt.length > 0 && (score.wickets >= 2 || noEligibleBatter);
 
   const inspectMandatoryState = (snapshot) => {
     const stage = isSuper
@@ -313,11 +310,14 @@ function ScorerDesk({ matchId, fixture, superOverIndex }) {
     const timer = window.setTimeout(() => setToast(""), 1600);
     return () => window.clearTimeout(timer);
   }, [toast]);
+  const [returnDismissedKey, setReturnDismissedKey] = useState("");
+  const returnKey = `${score.wickets}:${retiredHurt.join(",")}`;
   useEffect(() => {
-    if (!canReturnHurt || returnOpen || !isLive) return;
+    if (!canReturnHurt || returnOpen || !isLive || newBatsmanOpen) return;
+    if (returnDismissedKey === returnKey && !noEligibleBatter) return;
     setReturnPlayer(retiredHurt[0] || "");
     setReturnOpen(true);
-  }, [canReturnHurt, returnOpen, isLive, retiredHurt]);
+  }, [canReturnHurt, returnOpen, isLive, retiredHurt, returnDismissedKey, returnKey, noEligibleBatter, newBatsmanOpen]);
 
   useEffect(() => {
     if (!redoSnapshot) return undefined;
@@ -427,7 +427,9 @@ function ScorerDesk({ matchId, fixture, superOverIndex }) {
         live: { ...emptyLive(), striker: setup.striker, nonStriker: setup.nonStriker, bowler: setup.bowler },
         result: null,
         finalResult: null,
-        superOvers: []
+        superOvers: [],
+        manualAdjustments: { main: {}, superOvers: [] },
+        playerStats: {}
       }, { requireLiveStart: true });
       pushResult(result, "Match started — first innings is live");
     } catch (error) {
@@ -537,7 +539,8 @@ function ScorerDesk({ matchId, fixture, superOverIndex }) {
       };
       const inn = stage.innings.at(-1);
       const deliveries = [...deliveryList(inn?.deliveries), delivery];
-      const nextScore = computeInnings(deliveries, { maxOvers, maxWickets });
+      const adjustments = isSuper ? (stage.manualAdjustments || {}) : (current.manualAdjustments?.main || {});
+      const nextScore = computeInnings(deliveries, { maxOvers, maxWickets, manualAdjustment: Number(adjustments[inn.battingTeam]) || 0 });
       const players = teams[inn.battingTeam]?.players || [];
       const dismissed = unique(deliveries.filter((d) => (d.wicket || d.retired) && d.dismissed).map((d) => d.dismissed));
       const remaining = players.filter((p) => !dismissed.includes(p));
@@ -549,9 +552,8 @@ function ScorerDesk({ matchId, fixture, superOverIndex }) {
       const isRetiredHurt = isRetireEvent && wicketData.type === "Retired Hurt";
       const isRetiredOut = isRetireEvent && wicketData.type === "Retired Out";
 
-      const isRetiredHurt2 = isRetiredHurt;
-      const crossings = isRetireEvent || (wicket && !isRunOut) ? 0 : runs;
-      const solo = Boolean((wicket || isRetireEvent) && (remaining.length <= 1 || nextScore.wickets >= maxWickets));
+      const crossings = isRetireEvent || (wicket && !isRunOut && !(wide && wicketData.type === "Stumped")) ? 0 : runs;
+      const solo = soloBatter || Boolean((wicket || isRetireEvent) && (remaining.length <= 1 || nextScore.wickets >= maxWickets));
       const ends = nextEnds({
         striker: stage.live.striker,
         nonStriker: stage.live.nonStriker,
@@ -563,7 +565,6 @@ function ScorerDesk({ matchId, fixture, superOverIndex }) {
       });
       striker = ends.striker; nonStriker = ends.nonStriker; incomingSlot = ends.incomingSlot;
       if (overEnded) bowler = "";
-      void isRetiredHurt2;
 
       const targetReached = stage.innings.length === 2 && target != null && nextScore.runs >= target;
       const inningsDone = nextScore.wickets >= maxWickets || nextScore.legal >= maxOvers * 6 || targetReached;
@@ -576,13 +577,13 @@ function ScorerDesk({ matchId, fixture, superOverIndex }) {
       if (inningsDone && nextInnings.length === 1) return { ...current, ...(isSuper ? { superOvers: replaceStage(current.superOvers, superOverIndex - 1, { ...stage, status: "innings2", innings: nextInnings, live: { ...live, striker: "", nonStriker: "", bowler: "" } }) } : { status: "innings2", innings: nextInnings, live: { ...live, striker: "", nonStriker: "", bowler: "" } }) };
       if (inningsDone && nextInnings.length === 2) {
         const completedStage = { ...stage, status: "completed", innings: nextInnings, live: { ...live, striker: "", nonStriker: "", bowler: "" } };
-        const resultValue = describeResult(completedStage, { maxOvers, maxWickets });
+        const resultValue = describeResult(completedStage, { maxOvers, maxWickets, manualAdjustments: adjustments });
         if (isSuper) {
           const root = { ...current, superOvers: replaceStage(current.superOvers, superOverIndex - 1, { ...completedStage, result: resultValue }) };
           if (resultValue.winner !== "tie") root.finalResult = { winner: resultValue.winner, stage: superOverIndex, desc: `${resultValue.winner} won Super Over ${superOverIndex}` };
           return root;
         }
-        return { ...current, status: "completed", innings: nextInnings, live: emptyLive(), result: { ...resultValue, t1: nextInnings[0].battingTeam, t2: nextInnings[1].battingTeam, t1Runs: computeInnings(nextInnings[0].deliveries).runs, t2Runs: computeInnings(nextInnings[1].deliveries).runs } };
+        return { ...current, status: "completed", innings: nextInnings, live: emptyLive(), result: { ...resultValue, t1: nextInnings[0].battingTeam, t2: nextInnings[1].battingTeam, t1Runs: computeInnings(nextInnings[0].deliveries, { manualAdjustment: Number(adjustments[nextInnings[0].battingTeam]) || 0 }).runs, t2Runs: computeInnings(nextInnings[1].deliveries, { manualAdjustment: Number(adjustments[nextInnings[1].battingTeam]) || 0 }).runs } };
       }
       const updatedStage = { ...stage, status: "live", innings: nextInnings, live };
       return isSuper ? { ...current, superOvers: replaceStage(current.superOvers, superOverIndex - 1, updatedStage) } : { ...current, innings: nextInnings, live, status: "live" };
@@ -649,6 +650,7 @@ function ScorerDesk({ matchId, fixture, superOverIndex }) {
   };
 
   const submitWicket = () => {
+    if (["Caught", "Run Out", "Stumped"].includes(wicketDraft.type) && !wicketDraft.fielder) return setToast("Select the fielder");
     const dismissed = wicketDraft.dismissed;
     if (!dismissed || ![currentStage.live.striker, currentStage.live.nonStriker].filter(Boolean).includes(dismissed)) return setToast("Choose a current batter");
     const fielder = wicketDraft.fielder;
@@ -730,13 +732,23 @@ function ScorerDesk({ matchId, fixture, superOverIndex }) {
       adjustments[team] = previousAdjustment + delta;
       if (isSuper) {
         const nextStage = { ...stage, manualAdjustments: adjustments };
-        if (nextStage.innings?.length >= 2) nextStage.result = describeResult(nextStage, { maxOvers: SUPER_OVER_MAX_OVERS, maxWickets: SUPER_OVER_MAX_WICKETS, manualAdjustments: adjustments });
+        if (nextStage.innings?.length >= 2) {
+          nextStage.result = describeResult(nextStage, { maxOvers: SUPER_OVER_MAX_OVERS, maxWickets: SUPER_OVER_MAX_WICKETS, manualAdjustments: adjustments });
+          const chase = computeInnings(deliveryList(nextStage.innings[1].deliveries), { manualAdjustment: Number(adjustments[nextStage.innings[1].battingTeam]) || 0 });
+          const firstRuns = computeInnings(deliveryList(nextStage.innings[0].deliveries), { manualAdjustment: Number(adjustments[nextStage.innings[0].battingTeam]) || 0 }).runs;
+          if (nextStage.status === "live" && chase.runs > firstRuns) { nextStage.status = "completed"; nextStage.live = emptyLive(); }
+        }
         const stages = [...(current.superOvers || [])];
         stages[superOverIndex - 1] = nextStage;
         return { ...current, superOvers: stages };
       }
       const next = { ...current, manualAdjustments: { ...(current.manualAdjustments || {}), main: adjustments } };
-      if (next.innings?.length >= 2) next.result = describeResult(next, { maxOvers: MAX_OVERS, maxWickets: MAX_WICKETS, manualAdjustments: adjustments });
+      if (next.innings?.length >= 2) {
+        next.result = describeResult(next, { maxOvers: MAX_OVERS, maxWickets: MAX_WICKETS, manualAdjustments: adjustments });
+        const chase = computeInnings(deliveryList(next.innings[1].deliveries), { manualAdjustment: Number(adjustments[next.innings[1].battingTeam]) || 0 });
+        const firstRuns = computeInnings(deliveryList(next.innings[0].deliveries), { manualAdjustment: Number(adjustments[next.innings[0].battingTeam]) || 0 }).runs;
+        if (next.status === "live" && chase.runs > firstRuns) { next.status = "completed"; next.live = emptyLive(); }
+      }
       return next;
     });
     const currentAdjustments = Number((isSuper ? result.next?.superOvers?.[superOverIndex - 1]?.manualAdjustments?.[team] : result.next?.manualAdjustments?.main?.[team]) || 0);
@@ -747,6 +759,7 @@ function ScorerDesk({ matchId, fixture, superOverIndex }) {
   };
 
   const selectBowler = (name) => {
+    if (!activeBowlingPlayers.includes(name)) return setToast("Choose a bowler from the bowling team");
     if (!name || name === currentStage.live.previousBowler) return setToast("That bowler just bowled the current over");
     const result = isSuper
       ? patchMatch(matchId, (current) => { const stages = [...(current.superOvers || [])]; const stage = normaliseStage(stages[superOverIndex - 1], superOverIndex, teams); stages[superOverIndex - 1] = { ...stage, live: { ...stage.live, bowler: name } }; return { ...current, superOvers: stages }; })
@@ -757,7 +770,8 @@ function ScorerDesk({ matchId, fixture, superOverIndex }) {
   const bringBackHurt = () => {
     const candidate = returnPlayer || retiredHurt[0];
     if (!candidate || !retiredHurt.includes(candidate)) return setToast("Choose a retired-hurt player");
-    const slot = currentStage.live.striker ? (currentStage.live.nonStriker ? "striker" : "nonStriker") : "striker";
+    if (currentStage.live.striker && currentStage.live.nonStriker) return setToast("Both ends are occupied — bring them back when a wicket falls");
+    const slot = currentStage.live.striker ? "nonStriker" : "striker";
     const result = isSuper
       ? patchMatch(matchId, (current) => { const stages = [...(current.superOvers || [])]; const stage = normaliseStage(stages[superOverIndex - 1], superOverIndex, teams); stages[superOverIndex - 1] = { ...stage, live: { ...stage.live, [slot]: candidate, retiredHurt: stage.live.retiredHurt.filter((p) => p !== candidate) } }; return { ...current, superOvers: stages }; })
       : patchMatch(matchId, (current) => ({ ...current, live: { ...current.live, [slot]: candidate, retiredHurt: (current.live?.retiredHurt || []).filter((p) => p !== candidate) } }));
@@ -774,7 +788,7 @@ function ScorerDesk({ matchId, fixture, superOverIndex }) {
           return { ...current, superOvers: stages };
         }
         const completed = { ...stage, status: "completed", live: emptyLive() };
-        const resultValue = describeResult(completed, { maxOvers: SUPER_OVER_MAX_OVERS, maxWickets: SUPER_OVER_MAX_WICKETS });
+        const resultValue = describeResult(completed, { maxOvers: SUPER_OVER_MAX_OVERS, maxWickets: SUPER_OVER_MAX_WICKETS, manualAdjustments: stage.manualAdjustments || {} });
         stages[superOverIndex - 1] = { ...completed, result: resultValue };
         return { ...current, superOvers: stages, ...(resultValue.winner !== "tie" ? { finalResult: { winner: resultValue.winner, stage: superOverIndex, desc: `${resultValue.winner} won Super Over ${superOverIndex}` } } : {}) };
       }
@@ -782,10 +796,16 @@ function ScorerDesk({ matchId, fixture, superOverIndex }) {
         return { ...current, status: "innings2", live: { ...(current.live || emptyLive()), striker: "", nonStriker: "", bowler: "" } };
       }
       const completed = { ...current, status: "completed", live: emptyLive() };
-      const resultValue = describeResult(completed, { maxOvers: MAX_OVERS, maxWickets: MAX_WICKETS });
+      const resultValue = describeResult(completed, { maxOvers: MAX_OVERS, maxWickets: MAX_WICKETS, manualAdjustments: current.manualAdjustments?.main || {} });
       return { ...completed, result: resultValue };
     });
     pushResult(result, "Innings ended"); setReturnOpen(false);
+  };
+
+  const reopenNewBatsman = (slot) => {
+    const choices = unique(activeBattingPlayers.filter((p) => p !== currentStage.live.striker && p !== currentStage.live.nonStriker && !dismissedPlayers.includes(p)));
+    if (!choices.length) { if (retiredHurt.length) { setReturnPlayer(retiredHurt[0]); setReturnOpen(true); } else setToast("No eligible batter remains"); return; }
+    setNewBatsmanChoices(choices); setNewBatsman(choices[0]); setNewBatsmanSlot(slot); setNewBatsmanExcluded(""); setNewBatsmanOpen(true);
   };
 
   const undo = () => {
@@ -846,37 +866,51 @@ function ScorerDesk({ matchId, fixture, superOverIndex }) {
 
   const reset = () => {
     if (!window.confirm(`Reset ${fixture.label}?`)) return;
-    const result = patchMatch(matchId, () => ({ status: "upcoming", innings: [], live: emptyLive(), result: null, finalResult: null, toss: null, superOvers: [] }));
+    const result = patchMatch(matchId, () => ({ status: "upcoming", innings: [], live: emptyLive(), result: null, finalResult: null, toss: null, superOvers: [], manualAdjustments: { main: {}, superOvers: [] }, playerStats: {} }));
     setState(result.next); setHistory([]); clearRedo(); setMandatoryUndoType(""); setNewBatsmanOpen(false); setNewBatsmanChoices([]); setReturnOpen(false); setToast("Match reset");
   };
 
   const currentResult = isSuper ? stageResult(currentStage) : state.result;
   const allStages = useMemo(() => [
     { label: "MAIN MATCH", innings: Array.isArray(state.innings) ? state.innings : [], result: state.result },
-    ...rootSuperOvers.map((stage, index) => ({ label: `SUPER OVER ${index + 1}`, innings: stage.innings || [], result: stage.result || stageResult(stage) }))
+    ...rootSuperOvers.map((stage, index) => ({ label: `SUPER OVER ${index + 1}`, innings: stage.innings || [], result: stage.result || stageResult(stage), manualAdjustments: stage.manualAdjustments || {} }))
   ], [state.innings, state.result, rootSuperOvers]);
   const statsState = useMemo(() => ({ ...state, innings: stageInnings, superOvers: isSuper ? [] : state.superOvers }), [state, stageInnings, isSuper]);
   const nextSuperIndex = isSuper ? superOverIndex + 1 : 1;
   const tiedStage = currentResult?.winner === "tie";
   const winnerText = state.finalResult?.winner || (currentResult?.winner && currentResult.winner !== "tie" ? currentResult.winner : null);
 
+  useEffect(() => {
+    const onKey = (event) => {
+      if (!isLive || event.metaKey || event.ctrlKey || event.altKey) return;
+      const tag = document.activeElement?.tagName;
+      if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || document.body.dataset.modalOpen) return;
+      if (/^[0-6]$/.test(event.key)) { if (currentStage.live.bowler) addDelivery(Number(event.key)); }
+      else if (event.key.toLowerCase() === "w") setExpandedExtra("wide");
+      else if (event.key.toLowerCase() === "n") setExpandedExtra("noBall");
+      else if (event.key.toLowerCase() === "u") undo();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
   const setupModel = { teams, fixture, isSuper, currentStage, state, superOverIndex, startMainFirstInnings, startSecondInnings, startSuperFirstInnings, startSuperSecondInnings };
 
   return <SiteFrame active="matches"><main className="section-wrap page-section scorer-page match-experience-page">
     <div className="scorer-topline"><a className="back-button" href={matchPath(matchId)}>← Viewer</a><div className="scorer-title"><span>{fixture.label} / {isSuper ? `SUPER OVER ${superOverIndex}` : "OFFICIALS"}</span><ComicTitle>GLC27 / Scorer</ComicTitle></div><div className="scorer-actions"><button className="small-control blue-control undo-button" onClick={undo} disabled={!history.length}>Undo {history.length}</button>{redoSnapshot && <button className="small-control accent-control redo-button" onClick={redo} aria-label={`Redo action, ${redoSeconds} seconds remaining`}>Redo {redoSeconds}s</button>}<button className="small-control red-control undo-button reset-action" onClick={reset}>Reset</button></div></div>
 
-    <div className="scoreboard-hero comic-panel dark-panel"><div className="scoreboard-team"><span className="compact-bat-icon" aria-hidden="true">▱</span><TeamBadge code={currentInn?.battingTeam || (isSuper ? currentStage.battingFirst : fixture.t1)} large teams={teams} /><small>Batting</small></div><div className="score-main"><span className="score-state state-live">LIVE</span><strong>{score.runs}<em>/<WicketCount wickets={score.wickets} deliveries={currentInn?.deliveries || []} retiredHurt={retiredHurt} /></em></strong><span>{score.overs}.{score.balls} / {maxOvers} over{maxOvers === 1 ? "" : "s"} {target ? `· target ${target}` : ""}</span></div><div className="scoreboard-team"><TeamBadge code={currentInn?.bowlingTeam || (isSuper ? currentStage.bowlingFirst : fixture.t2)} large teams={teams} /><small>Bowling</small></div></div>
+    <div className="scoreboard-hero comic-panel dark-panel"><div className="scoreboard-team"><span className="compact-bat-icon" aria-hidden="true">▱</span><TeamBadge code={currentInn?.battingTeam || (isSuper ? currentStage.battingFirst : fixture.t1)} large teams={teams} /><small>Batting</small></div><div className="score-main"><span className={`score-state state-${mainStatus}`}>{mainStatus === "live" ? "LIVE" : mainStatus === "innings2" ? "INNINGS BREAK" : mainStatus === "completed" ? "COMPLETED" : "NOT STARTED"}</span><strong>{score.runs}<em>/<WicketCount wickets={score.wickets} deliveries={currentInn?.deliveries || []} retiredHurt={retiredHurt} /></em></strong><span>{score.overs}.{score.balls} / {maxOvers} over{maxOvers === 1 ? "" : "s"} {target ? `· target ${target}` : ""}</span></div><div className="scoreboard-team"><TeamBadge code={currentInn?.bowlingTeam || (isSuper ? currentStage.bowlingFirst : fixture.t2)} large teams={teams} /><small>Bowling</small></div></div>
 
     {!isSuper && state.status === "upcoming" && <Setup fixture={fixture} teams={teams} setupModel={setupModel} />}
-    {!isSuper && state.status === "innings2" && firstScore && <SecondInningsSetup battingTeam={state.innings[0].bowlingTeam} bowlingTeam={state.innings[0].battingTeam} teams={teams} onStart={(setup) => startSecondInnings(setup)} />}
+    {!isSuper && state.status === "innings2" && firstScore && <SecondInningsSetup battingTeam={state.innings[0].bowlingTeam} bowlingTeam={state.innings[0].battingTeam} teams={teams} target={target} onStart={(setup) => startSecondInnings(setup)} />}
     {isSuper && !hasStartedStage && (currentStage.battingFirst && currentStage.bowlingFirst
       ? <SuperOverSetup teams={teams} stage={currentStage} onStart={(setup) => startSuperFirstInnings(setup)} />
-      : <section className="comic-panel paper-panel setup-panel setup-pending"><span className="panel-kicker">SUPER OVER {superOverIndex} / SETUP</span><p>Preparing the tied teams and opening-player choices…</p></section>)}
-    {isSuper && currentStage.status === "innings2" && firstScore && <SecondInningsSetup battingTeam={stageInnings[0].bowlingTeam} bowlingTeam={stageInnings[0].battingTeam} teams={teams} onStart={(setup) => startSuperSecondInnings(setup)} />}
+      : <section className="comic-panel paper-panel setup-panel setup-pending"><span className="panel-kicker">SUPER OVER {superOverIndex} / SETUP</span><p>{state.result?.winner === "tie" || superOverIndex > 1 ? "Preparing the tied teams and opening-player choices…" : "This Super Over is only available after a tied stage."}</p><a className="comic-button secondary" href={scorerPath(matchId)}>Back to main scorer</a></section>)}
+    {isSuper && currentStage.status === "innings2" && firstScore && <SecondInningsSetup battingTeam={stageInnings[0].bowlingTeam} bowlingTeam={stageInnings[0].battingTeam} teams={teams} target={target} onStart={(setup) => startSuperSecondInnings(setup)} />}
 
     {isLive && currentInn && <>
       <section className="comic-panel dark-panel active-panel"><div className="panel-heading" data-anchor-heading><div><span className="panel-kicker">{isSuper ? `SUPER OVER ${superOverIndex} / LIVE CONTROL` : "LIVE CONTROL"}</span><ComicTitle as="h2">{currentInn.battingTeam} batting</ComicTitle><div className="compact-innings-identity"><span className="compact-bat-icon" aria-hidden="true">▱</span><TeamBadge code={currentInn.battingTeam} teams={teams} /><b>{currentInn.battingTeam}</b></div></div><span className="live-chip"><i /> LIVE</span></div>
-        <div className="player-strip compact-player-strip"><div className="player-box active-player compact-player-card"><span>STRIKER</span><b>{currentStage.live.striker || "Incoming batter"}</b>{soloBatter && <em>SOLE BATTER — ALWAYS ON STRIKE</em>}</div><div className="player-box compact-player-card"><span>NON-STRIKER</span><b>{currentStage.live.nonStriker || (soloBatter ? "—" : "Incoming batter")}</b></div><div className="player-box bowler-box compact-player-card"><span>BOWLER</span><b>{currentStage.live.bowler || "New over"}</b></div><div className="ball-results-strip compact-over-strip" aria-label={`Ball results for over ${score.overs || 0}`}><span className="over-chip">OVER {score.overs || 0}</span>{currentOverDeliveries(currentInn?.deliveries || []).map((delivery, index) => <span key={`ball-result-${index}`} className={`ball-result-dot ${deliveryResultClass(delivery)}`}>{deliveryResultLabel(delivery)}</span>)}{!currentOverDeliveries(currentInn?.deliveries || []).length && <span className="ball-result-empty">No balls yet</span>}</div></div>
+        <div className="player-strip compact-player-strip"><div className="player-box active-player compact-player-card" {...(!currentStage.live.striker ? { role: "button", tabIndex: 0, onClick: () => reopenNewBatsman("striker"), onKeyDown: (e) => { if (e.key === "Enter") reopenNewBatsman("striker"); } } : {})}><span>STRIKER</span><b>{currentStage.live.striker || "Tap to choose batter"}</b>{soloBatter && <em>SOLE BATTER — ALWAYS ON STRIKE</em>}</div><div className="player-box compact-player-card" {...(!currentStage.live.nonStriker && !soloBatter ? { role: "button", tabIndex: 0, onClick: () => reopenNewBatsman("nonStriker"), onKeyDown: (e) => { if (e.key === "Enter") reopenNewBatsman("nonStriker"); } } : {})}><span>NON-STRIKER</span><b>{currentStage.live.nonStriker || (soloBatter ? "—" : "Tap to choose batter")}</b></div><div className="player-box bowler-box compact-player-card" {...(!currentStage.live.bowler ? { role: "button", tabIndex: 0, onClick: () => setBowlerOpen(true), onKeyDown: (e) => { if (e.key === "Enter") setBowlerOpen(true); } } : {})}><span>BOWLER</span><b>{currentStage.live.bowler || "Tap to choose bowler"}</b></div><div className="ball-results-strip compact-over-strip" aria-label={`Ball results for over ${(score.balls === 0 && score.overs > 0 ? score.overs : score.overs + 1)}`}><span className="over-chip">OVER {score.balls === 0 && score.overs > 0 ? score.overs : score.overs + 1}</span>{currentOverDeliveries(currentInn?.deliveries || []).map((delivery, index) => <span key={`ball-result-${index}`} className={`ball-result-dot ${deliveryResultClass(delivery)}`}>{deliveryResultLabel(delivery)}</span>)}{!currentOverDeliveries(currentInn?.deliveries || []).length && <span className="ball-result-empty">No balls yet</span>}</div></div>
         {!currentStage.live.bowler && <div className="new-over-control"><span>OVER COMPLETE / BOWLER CHANGE</span><button className="comic-button primary" onClick={(e) => { setBowlerOrigin(originFromEvent(e)); setBowlerOpen(true); }}>Select new bowler <span>→</span></button></div>}
         <div className="run-pad">{[0,1,2,3,4,5,6].map((r) => <button key={`run-${r}`} className="run-key run-family" disabled={!currentStage.live.bowler} onClick={() => addDelivery(r)}>{r}</button>)}</div>
         <div className={`special-run-row ${expandedExtra ? `is-${expandedExtra}` : ""}`}>
@@ -893,25 +927,25 @@ function ScorerDesk({ matchId, fixture, superOverIndex }) {
           </>}
         </div>
         <div className="retirement-actions"><button className="retirement-action retirement-hurt-button" disabled={!currentStage.live.bowler} onClick={(e) => openRetirement("Retired Hurt", e)}>RETIRED HURT</button><button className="retirement-action retirement-out-button" disabled={!currentStage.live.bowler} onClick={(e) => openRetirement("Retired Out", e)}>RETIRED OUT</button></div>
-        <div className="scoring-tools"><span>Free hit: <b>{currentStage.live.freeHit ? "ON" : "OFF"}</b></span><span>{score.legal} legal balls</span></div>
+        <div className="scoring-tools"><span>Free hit: <b>{currentStage.live.freeHit ? "ON" : "OFF"}</b></span>{target && stageInnings.length > 1 && <span>Need {Math.max(0, target - score.runs)} off {Math.max(0, maxOvers * 6 - score.legal)} balls</span>}<span>{score.legal} legal balls</span></div>
       </section>
-      <section className="scorer-lower"><article className="comic-panel paper-panel commentary-panel"><div className="panel-heading" data-anchor-heading><div><span className="panel-kicker">BALL BY BALL</span><ComicTitle as="h2">Commentary</ComicTitle></div><button className="expand-button viewer-family" onClick={() => { setCommentaryOpen(true); }}>Expand ↗</button></div><div className="compact-secondary-row"><span className="compact-secondary-row__title">COMMENTARY</span><button className="expand-button viewer-family" onClick={() => setCommentaryOpen(true)}>Expand ↗</button></div></article><article className="comic-panel paper-panel"><div className="panel-heading" data-anchor-heading><div><span className="panel-kicker">LIVE FIGURES</span><ComicTitle as="h2">Scorecard</ComicTitle></div><button className="expand-button scorecard-family" onClick={(e) => { setScorecardOrigin(originFromEvent(e)); setScorecardOpen(true); }}>Open ↗</button></div><div className="compact-secondary-row"><span className="compact-secondary-row__title">SCORECARD</span><button className="expand-button scorecard-family" onClick={(e) => { setScorecardOrigin(originFromEvent(e)); setScorecardOpen(true); }}>Open ↗</button></div></article></section>
-      <PlayerStats state={statsState} teamCodes={[fixture.t1, fixture.t2]} teams={teams} mode="scorer" />
+      <section className="scorer-lower"><article className="comic-panel paper-panel commentary-panel"><div className="panel-heading" data-anchor-heading><div><span className="panel-kicker">BALL BY BALL</span><ComicTitle as="h2">Commentary</ComicTitle></div><button className="expand-button viewer-family" onClick={() => { setCommentaryOpen(true); }}>Expand ↗</button></div><Commentary deliveries={currentInn?.deliveries || []} limit={6} /><div className="compact-secondary-row"><span className="compact-secondary-row__title">COMMENTARY</span><button className="expand-button viewer-family" onClick={() => setCommentaryOpen(true)}>Expand ↗</button></div></article><article className="comic-panel paper-panel"><div className="panel-heading" data-anchor-heading><div><span className="panel-kicker">LIVE FIGURES</span><ComicTitle as="h2">Scorecard</ComicTitle></div><button className="expand-button scorecard-family" onClick={(e) => { setScorecardOrigin(originFromEvent(e)); setScorecardOpen(true); }}>Open ↗</button></div><div className="compact-secondary-row"><span className="compact-secondary-row__title">SCORECARD</span><button className="expand-button scorecard-family" onClick={(e) => { setScorecardOrigin(originFromEvent(e)); setScorecardOpen(true); }}>Open ↗</button></div></article></section>
+      <PlayerStats state={statsState} teamCodes={[fixture.t1, fixture.t2]} teams={teams} mode="scorer" statusText={mainStatus === "live" ? "LIVE" : mainStatus.toUpperCase()} live={currentStage.live} />
     </>}
 
     {currentStage.status === "completed" || (!isSuper && state.status === "completed") ? <ResultPanel fixture={fixture} teams={teams} matchId={matchId} state={state} isSuper={isSuper} superOverIndex={superOverIndex} stage={currentStage} allStages={allStages} winnerText={winnerText} tiedStage={tiedStage} nextSuperIndex={nextSuperIndex} onScorecard={() => { setScorecardOrigin(null); setScorecardOpen(true); }} manualAdjustments={state.manualAdjustments || { main: {}, superOvers: [] }} /> : null}
 
     <div className="scorer-footer"><div className="scorer-footer-tools"><span>OFFICIAL TOOLS</span><button className="comic-button tertiary manual-edit-button" onClick={() => { setManualAdjustTeam(fixture.t1); setManualAdjustAmount(1); setManualAdjustOpen(true); }}>EDIT MANUALLY</button></div><div className="scorer-footer-links"><a className="comic-button secondary" href={matchPath(matchId)}>Public viewer ↗</a><button className="comic-button tertiary" onClick={() => setCommentaryOpen(true)}>Open commentary ↗</button></div></div>
 
-    {wicketOpen && <WicketModal origin={wicketOrigin} state={{ live: currentStage.live }} battingPlayers={activeBattingPlayers} bowlingPlayers={activeBowlingPlayers} draft={wicketDraft} setDraft={setWicketDraft} onClose={() => setWicketOpen(false)} onSubmit={submitWicket} />}
+    {wicketOpen && <WicketModal origin={wicketOrigin} freeHit={Boolean(currentStage.live.freeHit)} state={{ live: currentStage.live }} battingPlayers={activeBattingPlayers} bowlingPlayers={activeBowlingPlayers} draft={wicketDraft} setDraft={setWicketDraft} onClose={() => setWicketOpen(false)} onSubmit={submitWicket} />}
     {retirementOpen && <RetirementModal origin={retirementOrigin} type={retirementType} player={retirementPlayer} players={[currentStage.live.striker, currentStage.live.nonStriker].filter(Boolean)} onChange={setRetirementPlayer} onClose={() => setRetirementOpen(false)} onSubmit={submitRetirement} />}
     {newBatsmanOpen && <NewBatsmanModal choices={newBatsmanChoices} value={newBatsman} setValue={setNewBatsman} slot={newBatsmanSlot} onClose={() => setNewBatsmanOpen(false)} onSubmit={confirmNewBatsman} allowResumeUndo={mandatoryUndoType === "newBatsman"} onResumeUndo={resumeUndoing} />}
     {bowlerOpen && <BowlerModal bowlingPlayers={activeBowlingPlayers} currentInn={currentInn} previousBowler={currentStage.live.previousBowler} onSelect={selectBowler} onClose={() => setBowlerOpen(false)} />}
-    {returnOpen && <RetiredHurtReturnModal players={retiredHurt} value={returnPlayer} setValue={setReturnPlayer} onBringBack={bringBackHurt} onEnd={endInningsFromHurt} onClose={() => setReturnOpen(false)} allowResumeUndo={mandatoryUndoType === "return"} onResumeUndo={resumeUndoing} />}
+    {returnOpen && <RetiredHurtReturnModal players={retiredHurt} value={returnPlayer} setValue={setReturnPlayer} onBringBack={bringBackHurt} onEnd={endInningsFromHurt} onClose={() => { setReturnDismissedKey(returnKey); setReturnOpen(false); }} allowResumeUndo={mandatoryUndoType === "return"} onResumeUndo={resumeUndoing} />}
     {manualAdjustOpen && <ManualAdjustmentModal teams={fixture} team={manualAdjustTeam} amount={manualAdjustAmount} onTeamChange={setManualAdjustTeam} onAmountChange={setManualAdjustAmount} onClose={() => setManualAdjustOpen(false)} onSubmit={applyManualAdjustment} />}
     {commentaryOpen && <Modal onClose={() => setCommentaryOpen(false)} className="commentary-modal dark-panel" ariaLabel="Commentary archive"><div className="panel-heading modal-heading"><div><span className="panel-kicker">BALL BY BALL</span><ComicTitle as="h2">Commentary archive</ComicTitle></div><button className="expand-button close-button" onClick={() => setCommentaryOpen(false)}>Close ×</button></div><div className="modal-scroll-content commentary-modal-scroll"><Commentary deliveries={currentInn?.deliveries || []} /></div></Modal>}
-    {scorecardOpen && <ScorecardModal innings={state.innings || []} superOvers={rootSuperOvers} origin={scorecardOrigin} onClose={() => setScorecardOpen(false)} manualAdjustments={state.manualAdjustments || { main: {}, superOvers: [] }} />}
-    {toast && <div className="toast">{toast}</div>}
+    {scorecardOpen && <ScorecardModal innings={state.innings || []} superOvers={rootSuperOvers} origin={scorecardOrigin} onClose={() => setScorecardOpen(false)} manualAdjustments={state.manualAdjustments || { main: {}, superOvers: [] }} teams={teams} />}
+    {toast && <div className="toast" role="status" aria-live="polite">{toast}</div>}
   </main></SiteFrame>;
 }
 
@@ -945,11 +979,11 @@ function SetupFields({ fixture, teams, setup, setSetup }) {
   return <div className="setup-grid"><div className="setup-derived"><span>Batting first</span><strong>{setup.batting}</strong></div><div className="setup-derived"><span>Bowling first</span><strong>{bowling}</strong></div><label>Toss winner<select value={setup.tossWinner} onChange={(e) => updateToss(e.target.value, setup.tossDecision)}>{[fixture.t1, fixture.t2].map((team) => <option key={team}>{team}</option>)}</select></label><label>Toss decision<select value={setup.tossDecision} onChange={(e) => updateToss(setup.tossWinner, e.target.value)}><option value="bat">Bat first</option><option value="bowl">Bowl first</option></select></label><label>Striker<select value={setup.striker} onChange={(e) => changeStriker(e.target.value)}>{battingPlayers.map((p) => <option key={p}>{p}</option>)}</select></label><label>Non-striker<select value={setup.nonStriker} onChange={(e) => setSetup((s) => ({ ...s, nonStriker: e.target.value }))}>{battingPlayers.filter((p) => p !== setup.striker).map((p) => <option key={p}>{p}</option>)}</select></label><label>Bowler<select value={setup.bowler} onChange={(e) => setSetup((s) => ({ ...s, bowler: e.target.value }))}>{bowlingPlayers.map((p) => <option key={p}>{p}</option>)}</select></label></div>;
 }
 
-function SecondInningsSetup({ battingTeam, bowlingTeam, teams, onStart }) {
+function SecondInningsSetup({ battingTeam, bowlingTeam, teams, onStart, target = null }) {
   const battingPlayers = unique(teams[battingTeam]?.players || []); const bowlingPlayers = unique(teams[bowlingTeam]?.players || []);
   const [setup, setSetup] = useState({ striker: battingPlayers[0] || "", nonStriker: battingPlayers[1] || "", bowler: bowlingPlayers[0] || "" });
   const changeStriker = (striker) => setSetup((s) => ({ ...s, striker, nonStriker: s.nonStriker === striker ? (battingPlayers.find((p) => p !== striker) || "") : s.nonStriker }));
-  return <section className="innings-break comic-panel paper-panel"><div className="panel-heading" data-anchor-heading><div><span className="panel-kicker">INNINGS BREAK</span><ComicTitle as="h2">{battingTeam} is chasing.</ComicTitle></div><span className="format-stamp">SET OPENING PLAYERS</span></div><div className="setup-grid"><label>Striker<select value={setup.striker} onChange={(e) => changeStriker(e.target.value)}>{battingPlayers.map((p) => <option key={p}>{p}</option>)}</select></label><label>Non-striker<select value={setup.nonStriker} onChange={(e) => setSetup((s) => ({ ...s, nonStriker: e.target.value }))}>{battingPlayers.filter((p) => p !== setup.striker).map((p) => <option key={p}>{p}</option>)}</select></label><label>Bowler<select value={setup.bowler} onChange={(e) => setSetup((s) => ({ ...s, bowler: e.target.value }))}>{bowlingPlayers.map((p) => <option key={p}>{p}</option>)}</select></label></div><button className="comic-button primary wide-button" onClick={() => onStart(setup)}>Start second innings <span>→</span></button></section>;
+  return <section className="innings-break comic-panel paper-panel"><div className="panel-heading" data-anchor-heading><div><span className="panel-kicker">INNINGS BREAK</span><ComicTitle as="h2">{battingTeam} is chasing{target ? ` ${target}` : ""}.</ComicTitle></div><span className="format-stamp">SET OPENING PLAYERS</span></div><div className="setup-grid"><label>Striker<select value={setup.striker} onChange={(e) => changeStriker(e.target.value)}>{battingPlayers.map((p) => <option key={p}>{p}</option>)}</select></label><label>Non-striker<select value={setup.nonStriker} onChange={(e) => setSetup((s) => ({ ...s, nonStriker: e.target.value }))}>{battingPlayers.filter((p) => p !== setup.striker).map((p) => <option key={p}>{p}</option>)}</select></label><label>Bowler<select value={setup.bowler} onChange={(e) => setSetup((s) => ({ ...s, bowler: e.target.value }))}>{bowlingPlayers.map((p) => <option key={p}>{p}</option>)}</select></label></div><button className="comic-button primary wide-button" onClick={() => onStart(setup)}>Start second innings <span>→</span></button></section>;
 }
 
 function SuperOverSetup({ teams, stage, onStart }) {
@@ -960,11 +994,11 @@ function SuperOverSetup({ teams, stage, onStart }) {
   return <section className="comic-panel paper-panel setup-panel"><div className="panel-heading" data-anchor-heading><div><span className="panel-kicker">SUPER OVER {stage.index} / SETUP</span><ComicTitle as="h2">One over. Two wickets.</ComicTitle></div><span className="format-stamp">1 OVER / 2 WKTS</span></div><p>{batting} bats first; {bowling} bowls.</p><div className="setup-grid"><label>Striker<select value={setup.striker} onChange={(e) => changeStriker(e.target.value)}>{battingPlayers.map((p) => <option key={p}>{p}</option>)}</select></label><label>Non-striker<select value={setup.nonStriker} onChange={(e) => setSetup((s) => ({ ...s, nonStriker: e.target.value }))}>{battingPlayers.filter((p) => p !== setup.striker).map((p) => <option key={p}>{p}</option>)}</select></label><label>Bowler<select value={setup.bowler} onChange={(e) => setSetup((s) => ({ ...s, bowler: e.target.value }))}>{bowlingPlayers.map((p) => <option key={p}>{p}</option>)}</select></label></div><button className="comic-button primary wide-button" onClick={() => onStart(setup)}>Start Super Over <span>→</span></button></section>;
 }
 
-function WicketModal({ origin, state, battingPlayers, bowlingPlayers, draft, setDraft, onClose, onSubmit }) {
+function WicketModal({ origin, state, battingPlayers, bowlingPlayers, draft, setDraft, onClose, onSubmit, freeHit = false }) {
   const ballType = draft.ballType || "legal";
   const isRunOut = draft.type === "Run Out";
   const fielderNeeded = ["Caught", "Run Out", "Stumped"].includes(draft.type);
-  const types = ballType === "wide" ? ["Stumped", "Run Out"] : ballType === "noBall" ? ["Run Out"] : DISMISSAL_TYPES;
+  const types = freeHit && ballType === "legal" ? ["Run Out"] : ballType === "wide" ? ["Stumped", "Run Out"] : ballType === "noBall" ? ["Run Out"] : DISMISSAL_TYPES;
   const runOptions = ballType === "wide" ? [0, 1, 2, 3, 4] : ballType === "noBall" ? [0, 1, 2, 3, 4, 5, 6] : isRunOut ? [0, 1, 2, 3, 4] : [0];
   const runsLabel = ballType === "wide" ? "Extra wide runs (on top of the 1)" : ballType === "noBall" ? "Bat runs off the no-ball" : "Completed runs before the run out";
   const setBallType = (next) => setDraft((d) => ({
@@ -1014,7 +1048,7 @@ function BowlerModal({ bowlingPlayers, currentInn, previousBowler, onSelect, onC
 function ResultPanel({ fixture, teams, matchId, state, isSuper, superOverIndex, stage, allStages, winnerText, tiedStage, nextSuperIndex, onScorecard, manualAdjustments = { main: {}, superOvers: [] } }) {
   const title = winnerText ? `${winnerText} wins` : tiedStage ? (isSuper ? `Super Over ${superOverIndex} tied` : "Match tied") : `${stage.result?.winner || state.result?.winner} wins`;
   const description = stage.result?.desc || state.result?.desc || "";
-  return <section className="result-panel comic-panel paper-panel"><span className="panel-kicker">{isSuper ? `SUPER OVER ${superOverIndex} COMPLETE` : "MATCH COMPLETE"}</span><ComicTitle as="h2">{title}</ComicTitle><p>{description}</p><div className="super-over-timeline">{allStages.filter((x) => x.innings?.length).map((x, index) => <div className="super-over-stage" key={`${x.label}-${index}`}><div className="super-over-stage__label">{x.label}</div><div className="result-scores">{x.innings.map((inn, i) => { const stageAdjustments = index === 0 ? (manualAdjustments.main || {}) : (manualAdjustments.superOvers?.[index - 1] || inn.manualAdjustments || {}); const c = computeInnings(inn.deliveries, { maxOvers: inn.maxOvers || (index ? SUPER_OVER_MAX_OVERS : MAX_OVERS), maxWickets: inn.maxWickets || (index ? SUPER_OVER_MAX_WICKETS : MAX_WICKETS), manualAdjustment: Number(stageAdjustments[inn.battingTeam]) || 0 }); return <div key={`${x.label}-${i}`}><TeamBadge code={inn.battingTeam} teams={teams} /><strong>{c.runs}/{c.wickets}</strong><span>({c.overs}.{c.balls})</span></div>; })}</div></div>)}</div><div className="result-actions">{tiedStage && <a className="comic-button primary super-over-button" href={scorerPath(matchId, nextSuperIndex)}>BEGIN SUPER OVER{nextSuperIndex > 1 ? ` ${nextSuperIndex}` : ""} ↗</a>}<button className="central-scorecard-button" onClick={onScorecard}>VIEW SCORECARD ↗</button></div></section>;
+  return <section className="result-panel comic-panel paper-panel"><span className="panel-kicker">{isSuper ? `SUPER OVER ${superOverIndex} COMPLETE` : "MATCH COMPLETE"}</span><ComicTitle as="h2">{title}</ComicTitle><p>{description}</p><div className="super-over-timeline">{allStages.filter((x) => x.innings?.length).map((x, index) => <div className="super-over-stage" key={`${x.label}-${index}`}><div className="super-over-stage__label">{x.label}</div><div className="result-scores">{x.innings.map((inn, i) => { const stageAdjustments = index === 0 ? (manualAdjustments.main || {}) : (allStages[index]?.manualAdjustments || manualAdjustments.superOvers?.[index - 1] || {}); const c = computeInnings(inn.deliveries, { maxOvers: inn.maxOvers || (index ? SUPER_OVER_MAX_OVERS : MAX_OVERS), maxWickets: inn.maxWickets || (index ? SUPER_OVER_MAX_WICKETS : MAX_WICKETS), manualAdjustment: Number(stageAdjustments[inn.battingTeam]) || 0 }); return <div key={`${x.label}-${i}`}><TeamBadge code={inn.battingTeam} teams={teams} /><strong>{c.runs}/{c.wickets}</strong><span>({c.overs}.{c.balls})</span></div>; })}</div></div>)}</div><div className="result-actions">{tiedStage && <a className="comic-button primary super-over-button" href={scorerPath(matchId, nextSuperIndex)}>BEGIN SUPER OVER{nextSuperIndex > 1 ? ` ${nextSuperIndex}` : ""} ↗</a>}<button className="central-scorecard-button" onClick={onScorecard}>VIEW SCORECARD ↗</button><button className="central-scorecard-button" onClick={async () => { const lines = allStages.filter((x) => x.innings?.length).map((x) => `${x.label}: ${x.innings.map((inn) => `${teams?.[inn.battingTeam]?.name || inn.battingTeam} ${computeInnings(inn.deliveries).runs}/${computeInnings(inn.deliveries).wickets}`).join(" · ")}`); const text = `GLC27 — ${title}\n${lines.join("\n")}`; try { if (navigator.share) await navigator.share({ title: "GLC27 result", text }); else await navigator.clipboard.writeText(text); } catch {} }}>SHARE RESULT ↗</button></div></section>;
 }
 
 function NotFoundScorer() {

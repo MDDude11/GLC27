@@ -6,7 +6,7 @@ import { EVALUATION_MAX, EVALUATION_RUBRIC, calculateEvaluationTotal, emptyEvalu
 import { sitePath } from "./data.js";
 
 const EVALUATIONS_STORAGE_KEY = "glc27_admin_evaluations_v1";
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
 function readLocalEvaluations() {
   try {

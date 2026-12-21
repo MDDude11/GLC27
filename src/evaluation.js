@@ -28,7 +28,8 @@ export function calculateEvaluationTotal(scores = {}) {
   return EVALUATION_RUBRIC.reduce((total, item) => total + clampEvaluationScore(scores?.[item.key], item.max), 0);
 }
 
-export function normalizeEvaluation(record = {}) {
+export function normalizeEvaluation(record) {
+  record = record || {};
   const scores = normalizeEvaluationScores(record.scores || {});
   return {
     ...record,
@@ -44,5 +45,5 @@ export function normalizeEvaluation(record = {}) {
 }
 
 export function sortEvaluations(records = []) {
-  return records.map(normalizeEvaluation).sort((a, b) => b.total - a.total || a.player.localeCompare(b.player) || String(b.date).localeCompare(String(a.date)));
+  return (records || []).filter(Boolean).map(normalizeEvaluation).sort((a, b) => b.total - a.total || a.player.localeCompare(b.player) || String(b.date).localeCompare(String(a.date)));
 }

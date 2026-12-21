@@ -397,8 +397,14 @@ export async function lookupRegistrationStatus(identifier, email) {
   const value = snap.val();
   const hash = await registrationEmailHash(email);
   if (value.emailHash !== hash) return null;
-  const { emailHash, ...safe } = value;
-  return safe;
+  return {
+    applicationId: value.applicationId || applicationId,
+    registrationNumber: value.registrationNumber || "",
+    status: value.status || "pending",
+    submittedAt: value.submittedAt || null,
+    temporaryPlayerId: value.temporaryPlayerId || "",
+    playerId: value.playerId || ""
+  };
 }
 export async function syncRegistrationIndexes(records) {
   const { auth } = await loadFirebaseAuth();
@@ -427,7 +433,7 @@ export async function submitFirebaseRegistration(record) {
   await prepareRegistrationSecurity();
   const email = record.playerEmail || record.answers?.email || "";
   const existing = await checkRegistrationDuplicate(email);
-  if (existing) { const dup = new Error("This email is already registered. Check your status below, or message the organisers if something's wrong."); dup.code = "duplicate-email"; throw dup; }
+  if (existing) { const dup = new Error("This email is already registered. Check your status at the top of this page, or message the organisers if something's wrong."); dup.code = "duplicate-email"; throw dup; }
   const emailHash = await registrationEmailHash(email);
   const { database, ref, update } = await loadFirebase();
   const { pdfBase64, ...metadata } = record;
@@ -442,6 +448,7 @@ export async function submitFirebaseRegistration(record) {
   };
   // A single multi-location update keeps the metadata and PDF archive in sync.
   if (!/^GLC[A-Z]{2}[0-9]{4}27-[A-Z]{2}-[0-9]{3}$/.test(String(record.registrationNumber || ""))) throw new Error("Invalid registration number.");
+  try {
   await update(ref(database), {
     [registrationPath(record.id)]: metadata,
     [`registrationPdfs/${record.id}`]: pdfRecord,
@@ -450,6 +457,11 @@ export async function submitFirebaseRegistration(record) {
     [`registrationEmailIndex/${emailHash}`]: record.applicationId,
     [`registrationStatusLookup/${record.registrationNumber}`]: record.applicationId
   });
+  } catch (submitError) {
+    const again = await checkRegistrationDuplicate(email).catch(() => null);
+    if (again) { const dup = new Error("This email is already registered. Check your status at the top of this page, or message the organisers if something's wrong."); dup.code = "duplicate-email"; throw dup; }
+    throw submitError;
+  }
   return { id: record.id, saved: true };
 }
 
@@ -528,6 +540,14 @@ export async function updateFirebaseRegistrationReview(registrationId, { status,
   const current = snapshot.val() || {};
   const applicationId = current.applicationId || `GLC27-APP-${String(id).split("-").filter(Boolean).at(-1) || "LEGACY"}`;
   const previousStatus = current.status || "pending";
+  const allowed = {
+    pending: ["pending", "approved", "changes_requested", "rejected"],
+    approved: ["approved", "accepted", "changes_requested", "rejected", "pending"],
+    changes_requested: ["changes_requested", "approved", "rejected", "pending"],
+    accepted: ["accepted"],
+    rejected: ["rejected", "pending", "approved"]
+  }[previousStatus] || [status];
+  if (!allowed.includes(status)) throw new Error(`Cannot move a ${previousStatus} application to ${status}.`);
   const now = Date.now();
   // Two-step decision: approval issues a temporary ID; acceptance issues the permanent one.
   // Legacy records approved under v23.9.0 already hold a permanent playerId; keep it.
@@ -691,6 +711,10 @@ export async function subscribeFirebaseMatch(matchId, onMatch, onError) {
     onError?.(error);
     return pollFirebaseMatch(matchId, onMatch);
   }
+}
+
+export async function getFirebaseMatch(matchId) {
+  return getFirebaseSdk(`${MATCHES_ROOT}/${encodeURIComponent(matchId)}`);
 }
 
 export async function writeFirebaseMatch(matchId, match) {

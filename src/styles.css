@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Allan:wght@400;700&family=Bangers&family=Barlow+Condensed:wght@500;600;700;800;900&family=Contrail+One&family=DM+Sans:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Bangers&family=Barlow+Condensed:wght@500;600;700;800;900&family=Contrail+One&family=DM+Sans:wght@400;500;600;700&display=swap');
 
 :root {
   font-family: "DM Sans", system-ui, sans-serif;
@@ -4579,3 +4579,36 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent) !impor
 .combo-runs-row button { min-width: 48px; }
 .extra-wicket { font-weight: 800; }
 .ball-result-dot { min-width: fit-content; padding-inline: 6px; }
+
+/* ============================================================
+   v23.9.10 — full-site QA fixes (final layer, wins on order)
+   ============================================================ */
+:focus-visible { outline: 3px solid var(--focus-ring) !important; outline-offset: 2px; box-shadow: none !important; }
+html[data-theme="light"] input[type="checkbox"], html[data-theme="light"] input[type="radio"] { accent-color: var(--ink) !important; }
+.format-stamp { color: var(--text) !important; background: transparent !important; }
+.paper-panel .format-stamp, .dark-panel .format-stamp { color: inherit !important; }
+html:not([data-theme="light"]) .delete-evaluation-button { color: #ff9d94 !important; }
+html:not([data-theme="light"]) input::placeholder, html:not([data-theme="light"]) textarea::placeholder { color: #a89a86 !important; }
+.chase-line { font-weight: 800; margin: 14px 0 0; }
+.scorecard-preview p { margin: 6px 0; font-size: 17px; }
+.fow-line { padding: 8px 10px; font-size: 13px; opacity: .85; }
+.dnb-row span:nth-child(2) { grid-column: span 3; }
+.toast { z-index: 13000 !important; }
+.network-status { z-index: 12500 !important; }
+.registration-app-name { overflow-wrap: anywhere; }
+html[data-fast-app="1"] .halftone-field { display: none !important; }
+.commentary-row .ball-mark { min-width: 54px; width: auto; padding-inline: 4px; }
+@media (max-width: 700px) {
+  .nav-link { min-height: 44px !important; }
+  .theme-quick-toggle { width: 44px !important; height: 44px !important; min-height: 44px !important; }
+  .brand-lockup { min-height: 44px !important; }
+  .viewer-stats-grid { grid-template-columns: 1fr 1fr !important; }
+  .player-stats-grid { grid-template-columns: 1fr 1fr !important; }
+  .registration-field input, .registration-field select, .registration-field textarea,
+  .registration-dashboard input, .registration-dashboard select, .registration-dashboard textarea { font-size: 16px !important; }
+  .registration-calendar-day { min-height: 44px !important; }
+  .registration-id-chip button, .registration-pagination button { min-height: 44px !important; }
+}
+html:not([data-theme="light"]) .registration-status-pill.status-rejected { background: #5c1a1a !important; color: #ffd9d4 !important; }
+html:not([data-theme="light"]) .registration-status-pill.status-changes_requested { background: #123a5c !important; color: #cfe8ff !important; }
+.app-setting-subtext { font-size: 11px !important; }
