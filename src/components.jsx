@@ -38,26 +38,34 @@ export function HalftoneField() {
     const paint = () => {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
-      const radius = gap * 5.2;
+      const radius = gap * 4.2;
       for (let y = gap * .55; y < height + gap; y += gap) {
         for (let x = gap * .55; x < width + gap; x += gap) {
           let pullX = 0, pullY = 0, glow = 0;
-          if (head.strength > 0.01) {
+          if (head.strength > 0.01 && trail.length) {
+            // Weighted average toward the trail (never summed), capped small,
+            // so the grid leans after the cursor instead of collapsing into it.
+            let weightSum = 0, avgX = 0, avgY = 0;
             for (let i = 0; i < trail.length; i += 1) {
               const t = trail[i];
               const dx = t.x - x, dy = t.y - y;
               const dist = Math.hypot(dx, dy) || 1;
               const fall = Math.max(0, 1 - dist / radius);
               if (!fall) continue;
-              const w = fall * fall * t.life * head.strength;
-              pullX += (dx / dist) * w * gap * 0.42;
-              pullY += (dy / dist) * w * gap * 0.42;
+              const w = fall * fall * t.life;
+              avgX += (dx / dist) * w; avgY += (dy / dist) * w; weightSum += w;
               glow = Math.max(glow, w);
+            }
+            if (weightSum > 0) {
+              const lean = Math.min(1, weightSum) * head.strength;
+              pullX = (avgX / weightSum) * lean * gap * 0.16;
+              pullY = (avgY / weightSum) * lean * gap * 0.16;
+              glow *= head.strength;
             }
           }
           ctx.beginPath();
-          ctx.fillStyle = `rgba(${rgb},${(0.16 + glow * 0.5).toFixed(3)})`;
-          ctx.arc(x + pullX, y + pullY, 1.15 + glow * 3.4, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(${rgb},${(0.16 + glow * 0.28).toFixed(3)})`;
+          ctx.arc(x + pullX, y + pullY, 1.15 + glow * 1.5, 0, Math.PI * 2);
           ctx.fill();
         }
       }
@@ -73,12 +81,12 @@ export function HalftoneField() {
     const stop = () => { if (raf) cancelAnimationFrame(raf); raf = 0; running = false; };
     const tick = () => {
       if (document.hidden) { stop(); return; }
-      head.x += (head.tx - head.x) * 0.32;
-      head.y += (head.ty - head.y) * 0.32;
+      head.x += (head.tx - head.x) * 0.18;
+      head.y += (head.ty - head.y) * 0.18;
       head.strength += ((head.active ? 1 : 0) - head.strength) * 0.08;
       trail.unshift({ x: head.x, y: head.y, life: 1 });
-      if (trail.length > 14) trail.pop();
-      trail.forEach((t, i) => { t.life = Math.max(0, 1 - i / 14) * (head.active ? 1 : head.strength); });
+      if (trail.length > 18) trail.pop();
+      trail.forEach((t, i) => { t.life = Math.max(0, 1 - i / 18) * (head.active ? 1 : head.strength); });
       paint();
       if (head.active || head.strength > 0.02) raf = requestAnimationFrame(tick);
       else { trail.length = 0; paint(); stop(); }
