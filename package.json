@@ -1,7 +1,7 @@
 {
   "name": "glc27-tournament-pwa",
   "private": true,
-  "version": "23.9.7",
+  "version": "23.9.8",
   "type": "module",
   "scripts": {
     "dev": "vite",

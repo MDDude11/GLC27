@@ -1,3 +1,9 @@
+# v23.9.8 — Scorer pop-ups, theme highlights, faster taps
+
+- Pop-ups no longer hide under the top bar; they fit below it and scroll inside.
+- Selected players, tabs and choices now use your chosen theme colour instead of fixed lime/blue.
+- Scoring taps are snappier: less background repaint and blur while you score.
+
 # v23.9.7 — Scorer and hidden pages readable in both modes
 
 - Dark/light contrast fixed across scorer, viewer, app, programme, admin and settings pages: buttons, modals, scorecards, chips and inputs that were pale-on-cream or dark-on-dark now read properly.
