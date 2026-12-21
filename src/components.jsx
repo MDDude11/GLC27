@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { TEAMS, loadSettings, applySettingsToDocument, THEME_KEY, getThemeMode, resolveTheme, applyThemeMode, sitePath, isStandalonePWA, isAndroid } from "./data.js";
 import { watchFirebaseConnection, subscribeFirebaseMatches, subscribeFirebaseNotifications } from "./firebase.js";
@@ -80,7 +80,7 @@ export function HalftoneField() {
     };
     const stop = () => { if (raf) cancelAnimationFrame(raf); raf = 0; running = false; };
     const tick = () => {
-      if (document.hidden) { stop(); return; }
+      if (document.hidden || document.body.dataset.modalOpen === "1") { stop(); return; }
       head.x += (head.tx - head.x) * 0.18;
       head.y += (head.ty - head.y) * 0.18;
       head.strength += ((head.active ? 1 : 0) - head.strength) * 0.08;
@@ -92,8 +92,9 @@ export function HalftoneField() {
       else { trail.length = 0; paint(); stop(); }
     };
     const start = () => { if (!running && !reduced()) { running = true; raf = requestAnimationFrame(tick); } };
+    const scorerRoute = /scorer/i.test(window.location.pathname);
     const move = (event) => {
-      if (reduced()) return;
+      if (scorerRoute || document.body.dataset.modalOpen === "1" || reduced()) return;
       head.tx = event.clientX; head.ty = event.clientY;
       if (!head.active) { head.x = head.tx; head.y = head.ty; }
       head.active = true; start();
@@ -194,7 +195,11 @@ function usePressFX() {
       document.body.appendChild(layer);
     }
 
-    const settingsNow = () => loadSettings();
+    let cachedSettings = loadSettings();
+    const refreshSettings = (event) => { cachedSettings = event?.detail || loadSettings(); };
+    window.addEventListener("glt-settings-updated", refreshSettings);
+    window.addEventListener("storage", refreshSettings);
+    const settingsNow = () => cachedSettings;
     const pointerStarts = new Map();
     const cancelledPointers = new Set();
 
@@ -289,6 +294,8 @@ function usePressFX() {
       document.removeEventListener("pointermove", onPointerMove);
       document.removeEventListener("pointerup", onPointerUp);
       document.removeEventListener("pointercancel", onPointerCancel);
+      window.removeEventListener("glt-settings-updated", refreshSettings);
+      window.removeEventListener("storage", refreshSettings);
     };
   }, []);
 }
@@ -582,10 +589,18 @@ export function SiteFrame({ children, active = "" }) {
 function BackToTop() {
   const [show, setShow] = useState(false);
   useEffect(() => {
-    const onScroll = () => setShow(window.scrollY > 700);
+    let frame = 0; let shown = false;
+    const onScroll = () => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        const next = window.scrollY > 700;
+        if (next !== shown) { shown = next; setShow(next); }
+      });
+    };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+    return () => { window.removeEventListener("scroll", onScroll); if (frame) window.cancelAnimationFrame(frame); };
   }, []);
   if (!show) return null;
   return <button type="button" className="back-to-top" aria-label="Back to top" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>↑ Top</button>;
@@ -643,7 +658,7 @@ function resultClass(d) {
   return "is-run";
 }
 
-export function Commentary({ deliveries, limit = null }) {
+export const Commentary = memo(function Commentary({ deliveries, limit = null }) {
   const normalizedDeliveries = deliveryList(deliveries);
   if (!normalizedDeliveries.length) return <div className="empty-state">No balls bowled yet.</div>;
   const reversed = normalizedDeliveries.slice().reverse();
@@ -656,10 +671,10 @@ export function Commentary({ deliveries, limit = null }) {
       <small>{d.bowler || "—"}</small>
     </div>)}
   </div>;
-}
+});
 Commentary.defaultLimit = 6;
 
-export function Scorecard({ innings = [], superOvers = [], manualAdjustments = null }) {
+export const Scorecard = memo(function Scorecard({ innings = [], superOvers = [], manualAdjustments = null }) {
   const renderStage = (stageInnings, label, keyPrefix, adjustments = {}) => <>
     <div className="scorecard-stage-heading"><span>{label}</span></div>
     {stageInnings.map((inn, inningsIndex) => {
@@ -680,8 +695,8 @@ export function Scorecard({ innings = [], superOvers = [], manualAdjustments = n
     {innings.length > 0 && renderStage(innings, "MAIN MATCH", "main", manualAdjustments?.main || {})}
     {superOvers.map((stage, index) => renderStage(stage.innings || [], `SUPER OVER ${index + 1}`, `super-${index + 1}`, manualAdjustments?.superOvers?.[index] || stage?.manualAdjustments || {}))}
   </div>;
-}
-export function PlayerStats({ state, teamCodes, teams = TEAMS, mode = "viewer" }) {
+});
+export const PlayerStats = memo(function PlayerStats({ state, teamCodes, teams = TEAMS, mode = "viewer" }) {
   const groups = useMemo(() => teamCodes.map((code) => ({ code, batting: teamStats(state, code, "batting", teams), bowling: teamStats(state, code, "bowling", teams) })), [state, teamCodes, teams]);
   return <section className={`player-stats-section ${mode === "scorer" ? "scorer-stats-section" : "viewer-stats-section"}`}>
     <div className="panel-heading" data-anchor-heading><div><ComicTitle as="h2">Every player</ComicTitle></div><span className="format-stamp">LIVE</span></div>
@@ -701,7 +716,7 @@ export function PlayerStats({ state, teamCodes, teams = TEAMS, mode = "viewer" }
       </article>)}
     </div>
   </section>;
-}
+});
 
 export function Modal({ children, onClose, origin = null, className = "", ariaLabel = "Dialog", morphName = "" }) {
   const [closing, setClosing] = useState(false);
@@ -732,16 +747,27 @@ export function Modal({ children, onClose, origin = null, className = "", ariaLa
     };
   }, []);
   useEffect(() => {
+    const count = Number(document.body.dataset.modalCount || 0) + 1;
+    document.body.dataset.modalCount = String(count);
+    document.body.dataset.modalOpen = "1";
+    return () => {
+      const next = Math.max(0, Number(document.body.dataset.modalCount || 1) - 1);
+      document.body.dataset.modalCount = String(next);
+      if (!next) delete document.body.dataset.modalOpen;
+    };
+  }, []);
+  useEffect(() => {
     const shell = shellRef.current;
     if (!shell) return undefined;
+    let last = false;
     const update = (event) => {
       const node = event?.target && event.target instanceof Element ? event.target : shell;
-      setScrolled(node.scrollTop > 4);
+      const next = node.scrollTop > 4;
+      if (next !== last) { last = next; setScrolled(next); }
     };
     shell.addEventListener("scroll", update, { passive: true, capture: true });
-    update();
     return () => shell.removeEventListener("scroll", update, true);
-  }, [children]);
+  }, []);
   const style = origin ? { "--origin-x": `${origin.x}px`, "--origin-y": `${origin.y}px` } : undefined;
   const shellStyle = style;
   const modal = <div className={`modal-backdrop ${closing ? "is-closing" : ""}`} onClick={requestClose} style={style} role="presentation">

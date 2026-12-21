@@ -234,7 +234,7 @@ function ScorerDesk({ matchId, fixture, superOverIndex }) {
   const [expandedExtra, setExpandedExtra] = useState("");
   const preparingSuperRef = useRef(false);
 
-  const rootSuperOvers = Array.isArray(state?.superOvers) ? state.superOvers.map((stage, index) => normaliseStage(stage, index + 1, teams)) : [];
+  const rootSuperOvers = useMemo(() => Array.isArray(state?.superOvers) ? state.superOvers.map((stage, index) => normaliseStage(stage, index + 1, teams)) : [], [state?.superOvers, teams]);
   const baseCurrentStage = isSuper ? (rootSuperOvers[superOverIndex - 1] || emptyStage(superOverIndex)) : {
     index: 0,
     stage: "main",
@@ -260,15 +260,15 @@ function ScorerDesk({ matchId, fixture, superOverIndex }) {
     return { ...baseCurrentStage, live: { ...live, striker: stageRemaining[0], nonStriker: "" } };
   })();
 
-  const stageInnings = Array.isArray(currentStage?.innings)
+  const stageInnings = useMemo(() => Array.isArray(currentStage?.innings)
     ? currentStage.innings.map((inn) => ({ ...inn, deliveries: deliveryList(inn?.deliveries), maxOvers: isSuper ? SUPER_OVER_MAX_OVERS : MAX_OVERS, maxWickets: isSuper ? SUPER_OVER_MAX_WICKETS : MAX_WICKETS }))
-    : [];
+    : [], [currentStage?.innings, isSuper]);
   const currentInn = stageInnings.at(-1);
   const maxOvers = isSuper ? SUPER_OVER_MAX_OVERS : MAX_OVERS;
   const maxWickets = isSuper ? SUPER_OVER_MAX_WICKETS : MAX_WICKETS;
   const stageManualAdjustments = isSuper ? (currentStage.manualAdjustments || {}) : (state.manualAdjustments?.main || {});
-  const score = currentInn ? computeInnings(currentInn.deliveries, { maxOvers, maxWickets, manualAdjustment: Number(stageManualAdjustments[currentInn.battingTeam]) || 0 }) : { runs: 0, wickets: 0, legal: 0, overs: 0, balls: 0, batters: {}, bowlers: {} };
-  const firstScore = stageInnings[0] ? computeInnings(stageInnings[0].deliveries, { maxOvers, maxWickets, manualAdjustment: Number(stageManualAdjustments[stageInnings[0].battingTeam]) || 0 }) : null;
+  const score = useMemo(() => currentInn ? computeInnings(currentInn.deliveries, { maxOvers, maxWickets, manualAdjustment: Number(stageManualAdjustments[currentInn.battingTeam]) || 0 }) : { runs: 0, wickets: 0, legal: 0, overs: 0, balls: 0, batters: {}, bowlers: {} }, [currentInn, maxOvers, maxWickets, stageManualAdjustments]);
+  const firstScore = useMemo(() => stageInnings[0] ? computeInnings(stageInnings[0].deliveries, { maxOvers, maxWickets, manualAdjustment: Number(stageManualAdjustments[stageInnings[0].battingTeam]) || 0 }) : null, [stageInnings, maxOvers, maxWickets, stageManualAdjustments]);
   const target = stageInnings.length > 1 && firstScore ? firstScore.runs + 1 : null;
   const battingTeam = currentInn?.battingTeam || (stageInnings.length ? stageInnings[0].battingTeam : (isSuper ? "" : fixture.t1));
   const bowlingTeam = currentInn?.bowlingTeam || (battingTeam === fixture.t1 ? fixture.t2 : fixture.t1);
@@ -882,10 +882,11 @@ function ScorerDesk({ matchId, fixture, superOverIndex }) {
   };
 
   const currentResult = isSuper ? stageResult(currentStage) : state.result;
-  const allStages = [
+  const allStages = useMemo(() => [
     { label: "MAIN MATCH", innings: Array.isArray(state.innings) ? state.innings : [], result: state.result },
     ...rootSuperOvers.map((stage, index) => ({ label: `SUPER OVER ${index + 1}`, innings: stage.innings || [], result: stage.result || stageResult(stage) }))
-  ];
+  ], [state.innings, state.result, rootSuperOvers]);
+  const statsState = useMemo(() => ({ ...state, innings: stageInnings, superOvers: isSuper ? [] : state.superOvers }), [state, stageInnings, isSuper]);
   const nextSuperIndex = isSuper ? superOverIndex + 1 : 1;
   const tiedStage = currentResult?.winner === "tie";
   const winnerText = state.finalResult?.winner || (currentResult?.winner && currentResult.winner !== "tie" ? currentResult.winner : null);
@@ -926,7 +927,7 @@ function ScorerDesk({ matchId, fixture, superOverIndex }) {
         <div className="scoring-tools"><span>Free hit: <b>{currentStage.live.freeHit ? "ON" : "OFF"}</b></span><span>{score.legal} legal balls</span></div>
       </section>
       <section className="scorer-lower"><article className="comic-panel paper-panel commentary-panel"><div className="panel-heading" data-anchor-heading><div><span className="panel-kicker">BALL BY BALL</span><ComicTitle as="h2">Commentary</ComicTitle></div><button className="expand-button viewer-family" onClick={() => { setCommentaryOpen(true); }}>Expand ↗</button></div><div className="compact-secondary-row"><span className="compact-secondary-row__title">COMMENTARY</span><button className="expand-button viewer-family" onClick={() => setCommentaryOpen(true)}>Expand ↗</button></div></article><article className="comic-panel paper-panel"><div className="panel-heading" data-anchor-heading><div><span className="panel-kicker">LIVE FIGURES</span><ComicTitle as="h2">Scorecard</ComicTitle></div><button className="expand-button scorecard-family" onClick={(e) => { setScorecardOrigin(originFromEvent(e)); setScorecardOpen(true); }}>Open ↗</button></div><div className="compact-secondary-row"><span className="compact-secondary-row__title">SCORECARD</span><button className="expand-button scorecard-family" onClick={(e) => { setScorecardOrigin(originFromEvent(e)); setScorecardOpen(true); }}>Open ↗</button></div></article></section>
-      <PlayerStats state={{ ...state, innings: stageInnings, superOvers: isSuper ? [] : state.superOvers }} teamCodes={[fixture.t1, fixture.t2]} teams={teams} mode="scorer" />
+      <PlayerStats state={statsState} teamCodes={[fixture.t1, fixture.t2]} teams={teams} mode="scorer" />
     </>}
 
     {currentStage.status === "completed" || (!isSuper && state.status === "completed") ? <ResultPanel fixture={fixture} teams={teams} matchId={matchId} state={state} isSuper={isSuper} superOverIndex={superOverIndex} stage={currentStage} allStages={allStages} winnerText={winnerText} tiedStage={tiedStage} nextSuperIndex={nextSuperIndex} onScorecard={() => { setScorecardOrigin(null); setScorecardOpen(true); }} manualAdjustments={state.manualAdjustments || { main: {}, superOvers: [] }} /> : null}

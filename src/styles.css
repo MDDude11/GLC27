@@ -4436,3 +4436,132 @@ html[data-theme="light"] .registration-admin-status { color: #17140f !important;
   .scorer-actions { flex-wrap: wrap !important; justify-content: flex-end; }
   .admin-match-open-links a { min-height: 44px !important; display: inline-flex; align-items: center; }
 }
+
+/* ============================================================
+   v23.9.8 — modal geometry, accent-true highlights, scorer speed.
+   Modal root cause: a later "universal geometry" layer forced
+   height:78dvh/86dvh with 16px padding, so tall shells started
+   under the sticky nav. Shells now size to content, capped by
+   the space below the nav, and scroll internally.
+   ============================================================ */
+.modal-backdrop, .release-notes-overlay,
+.registration-pdf-modal, .admin-registration-preview {
+  z-index: 12000 !important;
+  place-items: center !important;
+  padding: calc(env(safe-area-inset-top, 0px) + 84px) 14px calc(env(safe-area-inset-bottom, 0px) + 16px) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.modal-shell, .release-notes-modal {
+  width: min(760px, calc(100vw - 28px)) !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 100px) !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  overscroll-behavior: contain;
+  contain: layout paint;
+  animation-duration: .16s !important;
+}
+.scorecard-modal, .detailed-stats-modal { width: min(1050px, calc(100vw - 28px)) !important; }
+.registration-pdf-modal-panel, .admin-registration-preview-panel {
+  width: min(1120px, 100%) !important;
+  height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 100px) !important;
+  max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 100px) !important;
+  overflow: hidden !important;
+}
+@media (max-width: 700px) {
+  .modal-backdrop, .release-notes-overlay,
+  .registration-pdf-modal, .admin-registration-preview {
+    padding: calc(env(safe-area-inset-top, 0px) + 68px) 10px calc(env(safe-area-inset-bottom, 0px) + 12px) !important;
+  }
+  .modal-shell, .release-notes-modal,
+  .scorecard-modal, .detailed-stats-modal {
+    width: calc(100vw - 20px) !important;
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 80px) !important;
+    box-shadow: 6px 7px 0 var(--line) !important;
+  }
+  .registration-pdf-modal-panel, .admin-registration-preview-panel {
+    height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 80px) !important;
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 80px) !important;
+  }
+  /* Backdrop blur over a full-screen fixed layer is the priciest paint on phones */
+  .topbar-blur { display: none !important; }
+  .match-experience-page .panel-heading[data-anchor-heading] {
+    backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  }
+  .ambient { display: none !important; }
+}
+/* While a modal is open the decorative layers behind it need no paint */
+body[data-modal-open="1"] .halftone-field,
+body[data-modal-open="1"] .ambient,
+body[data-modal-open="1"] .grain { visibility: hidden !important; }
+
+/* --- Highlights follow the chosen accent, not fixed lime/blue/purple --- */
+.bowler-modal .modal-heading,
+.new-batsman-modal .modal-heading { background: var(--accent) !important; color: var(--accent-ink) !important; }
+.bowler-modal .modal-heading *, .new-batsman-modal .modal-heading * { color: var(--accent-ink) !important; }
+.player-pick:hover:not(:disabled), .player-pick:focus-visible:not(:disabled),
+.player-pick-1:hover:not(:disabled), .player-pick-2:hover:not(:disabled),
+.player-pick.selected, .dismissed-option:hover, .dismissed-option.selected,
+.dismissal-player-choice button.selected,
+.retirement-player-choice button.selected,
+.manual-adjustment-team-grid button.selected,
+.manual-adjustment-amount-grid button.selected,
+.choice-chip.selected, .analysis-tabs button:hover, .analysis-tabs button.active,
+.theme-swatch.selected, .theme-mode-option.selected,
+.settings-switch.is-on .settings-switch-track,
+.registration-choice-row label.is-active,
+.registration-time-options label.is-active,
+.registration-check-grid label.is-active,
+.registration-calendar-day.is-selected,
+.registration-dashboard-tabs button.active,
+.nav-link.active, .nav-link:hover,
+.nav-home:hover, .nav-glc27:hover, .nav-questionnaire:hover,
+.nav-app:hover, .nav-settings:hover, .nav-about:hover {
+  background: var(--accent) !important;
+  color: var(--accent-ink) !important;
+}
+.player-pick:hover:not(:disabled) *, .player-pick.selected *,
+.choice-chip.selected *, .dismissed-option:hover *, .dismissed-option.selected *,
+.registration-choice-row label.is-active *,
+.registration-time-options label.is-active *,
+.registration-check-grid label.is-active *,
+.nav-link.active *, .nav-link:hover * { color: var(--accent-ink) !important; }
+.choice-chip.selected { border-color: var(--line) !important; box-shadow: 3px 4px 0 var(--line); }
+.new-over-control { background: rgba(var(--accent-rgb), .18) !important; }
+.active-player { background: var(--accent) !important; color: var(--accent-ink) !important; }
+.active-player * { color: var(--accent-ink) !important; }
+/* Bowler identity stays distinct but as an accent tint, not fixed blue */
+.bowler-box, .bowler-feature {
+  background: color-mix(in srgb, var(--accent) 38%, var(--paper-light)) !important;
+  color: #17140f !important;
+}
+.bowler-box *, .bowler-feature * { color: #17140f !important; }
+:focus-visible {
+  outline: 3px solid var(--accent) !important;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px var(--line) !important;
+}
+input[type="checkbox"], input[type="radio"] { accent-color: var(--accent) !important; }
+
+/* --- Scorer speed: cheaper paint on tap-heavy surfaces --- */
+.comic-button, .small-control, .tool-button, .expand-button, .back-button,
+.undo-button, .central-scorecard-button, .run-key, .player-pick,
+.dismissed-option, .modal-close-button, .analysis-tabs button {
+  will-change: auto !important;
+  transition: transform .1s ease !important;
+  touch-action: manipulation;
+}
+.modal-shell { will-change: transform, opacity; }
+.scorer-page .comic-panel, .scorer-page .player-box,
+.scorer-page .run-key, .scorer-page .player-pick {
+  box-shadow: 4px 5px 0 var(--line) !important;
+}
+@media (hover: none), (pointer: coarse) {
+  .comic-button:active, .small-control:active, .tool-button:active,
+  .expand-button:active, .back-button:active, .undo-button:active,
+  .run-key:active, .player-pick:active:not(:disabled),
+  .dismissed-option:active, .modal-close-button:active,
+  .analysis-tabs button:active { filter: none !important; }
+}
