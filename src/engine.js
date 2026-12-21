@@ -9,7 +9,62 @@ export const isBowlerWicket = (d) => Boolean(d.wicket) && !d.retired && !d.deadB
 export const isRecordedWicket = (d) => Boolean(d.wicket) && !d.deadBall || isRetiredOut(d);
 
 const blankBatter = () => ({ runs: 0, balls: 0, fours: 0, sixes: 0, out: false, dismissal: "", retired: false });
-const blankBowler = () => ({ balls: 0, runs: 0, wickets: 0, wides: 0, noBalls: 0 });
+const blankBowler = () => ({ balls: 0, runs: 0, wickets: 0, wides: 0, wideRuns: 0, noBalls: 0 });
+
+// Delivery runs semantics (backward compatible): `runs` is bat/completed runs
+// on a legal ball, additional runs beyond the penalty on a wide, and bat runs
+// on a no-ball. Total = runs + 1 penalty for wide/no-ball. No byes/leg-byes.
+export const deliveryTotal = (d) => (Number(d?.runs) || 0) + (d?.wide ? 1 : 0) + (d?.noBall ? 1 : 0);
+export function deliveryLabel(d) {
+  if (!d) return "";
+  if (d.retired) return "RET";
+  const r = Number(d.runs) || 0;
+  if (d.wide) return `Wd${r ? `+${r}` : ""}${d.wicket ? "+W" : ""}`;
+  if (d.noBall) return `Nb${r ? `+${r}` : ""}${d.wicket ? "+W" : ""}`;
+  if (d.wicket) return r ? `${r}+W` : "W";
+  return String(r);
+}
+export function deliveryDescription(d) {
+  if (!d) return "";
+  const r = Number(d.runs) || 0;
+  if (d.retired) return `${d.retirementType || "Retired"}${d.dismissed ? ` — ${d.dismissed}` : ""}`;
+  const wicketPart = d.wicket ? `${d.wicketType || "Wicket"}${d.dismissed ? ` — ${d.dismissed}` : ""}` : "";
+  const wicketPartLower = d.wicket ? `${(d.wicketType || "Wicket").toLowerCase()}${d.dismissed ? ` — ${d.dismissed}` : ""}` : "";
+  if (d.wide) return `Wide${r ? ` + ${r} run${r === 1 ? "" : "s"}` : ""}${wicketPart ? `, ${wicketPartLower}` : ""}`;
+  if (d.noBall) return `No ball${r ? ` + ${r} run${r === 1 ? "" : "s"}` : ""}${wicketPart ? `, ${wicketPartLower}` : ""}`;
+  if (d.wicket) return r ? `${wicketPart}, ${r} completed run${r === 1 ? "" : "s"}` : wicketPart;
+  return `${r} run${r === 1 ? "" : "s"}`;
+}
+// Ends after a delivery. crossings = times batters crossed (completed/bat/
+// additional wide runs). For a run out, outEnd is the end where the dismissal
+// happened: survivor takes the other end, incoming batter takes outEnd.
+// Over-end swap is applied last, flipping the incoming slot too.
+export function nextEnds({ striker = "", nonStriker = "", dismissed = "", outEnd = "", crossings = 0, overEnded = false, solo = false } = {}) {
+  let s = striker, ns = nonStriker, incomingSlot = "";
+  if (dismissed && solo) {
+    const survivor = dismissed === striker ? nonStriker : striker;
+    return { striker: survivor || "", nonStriker: "", incomingSlot: "solo" };
+  }
+  if (crossings % 2 === 1) [s, ns] = [ns, s];
+  if (dismissed) {
+    if (outEnd === "striker" || outEnd === "nonStriker") {
+      const survivor = dismissed === striker ? nonStriker : striker;
+      s = outEnd === "striker" ? "" : survivor;
+      ns = outEnd === "nonStriker" ? "" : survivor;
+      incomingSlot = outEnd;
+    } else {
+      if (s === dismissed) s = "";
+      if (ns === dismissed) ns = "";
+      incomingSlot = s === "" ? "striker" : "nonStriker";
+    }
+  }
+  if (overEnded) {
+    [s, ns] = [ns, s];
+    if (incomingSlot === "striker") incomingSlot = "nonStriker";
+    else if (incomingSlot === "nonStriker") incomingSlot = "striker";
+  }
+  return { striker: s, nonStriker: ns, incomingSlot };
+}
 
 // Older Super Over records could retain the previous stage's live player names.
 // Keep the record usable without changing any delivery or scoring rules.
@@ -63,6 +118,7 @@ export function computeInnings(deliveries = [], options = {}) {
   const overRuns = [];
   const cumulative = [];
   let currentOverRuns = 0;
+  const extras = { wideRuns: 0, noBallRuns: 0, total: 0 };
   let lastCompletedOver = 0;
 
   for (let index = 0; index < list.length; index += 1) {
@@ -77,6 +133,8 @@ export function computeInnings(deliveries = [], options = {}) {
     const retired = isRetirement(d);
 
     runs += total;
+    if (wide) { extras.wideRuns += total; extras.total += total; }
+    if (noBall) { extras.noBallRuns += 1; extras.total += 1; }
     currentOverRuns += total;
     if (legalBall) legal += 1;
     if (out) wickets += 1;
@@ -85,9 +143,9 @@ export function computeInnings(deliveries = [], options = {}) {
     if (d.striker && !wide && !retired) {
       batters[d.striker] ||= blankBatter();
       batters[d.striker].runs += r;
-      if (legalBall) batters[d.striker].balls += 1;
-      if (r === 4) batters[d.striker].fours += 1;
-      if (r === 6) batters[d.striker].sixes += 1;
+      batters[d.striker].balls += 1;
+      if (r === 4 && d.wicketType !== "Run Out") batters[d.striker].fours += 1;
+      if (r === 6 && d.wicketType !== "Run Out") batters[d.striker].sixes += 1;
     }
 
     if ((out || retired) && d.dismissed) {
@@ -101,7 +159,7 @@ export function computeInnings(deliveries = [], options = {}) {
       bowlers[d.bowler] ||= blankBowler();
       bowlers[d.bowler].runs += total;
       if (legalBall) bowlers[d.bowler].balls += 1;
-      if (wide) bowlers[d.bowler].wides += 1;
+      if (wide) { bowlers[d.bowler].wides += 1; bowlers[d.bowler].wideRuns += total; }
       if (noBall) bowlers[d.bowler].noBalls += 1;
       if (isBowlerWicket(d)) bowlers[d.bowler].wickets += 1;
     }
@@ -132,7 +190,8 @@ export function computeInnings(deliveries = [], options = {}) {
     bowlers,
     overRuns,
     cumulative,
-    completedOvers: lastCompletedOver
+    completedOvers: lastCompletedOver,
+    extras
   };
 
   if (Array.isArray(list)) {
@@ -188,14 +247,23 @@ export function activeBatters(state) {
 }
 
 export function fallOfWickets(deliveries = []) {
-  return normalizeDeliveries(deliveries)
-    .filter((d) => isRecordedWicket(d))
-    .map((d) => ({
-      dismissed: d.dismissed || "Unknown",
-      wicketType: d.wicketType || "Out",
-      bowler: d.wicketType === "Run Out" ? "" : d.bowler || "",
-      fielder: d.fielder || ""
-    }));
+  let runs = 0, wickets = 0;
+  const falls = [];
+  for (const d of normalizeDeliveries(deliveries)) {
+    runs += deliveryTotal(d);
+    if (isRecordedWicket(d)) {
+      wickets += 1;
+      falls.push({
+        dismissed: d.dismissed || "Unknown",
+        wicketType: d.wicketType || "Out",
+        bowler: d.wicketType === "Run Out" ? "" : d.bowler || "",
+        fielder: d.fielder || "",
+        score: runs,
+        wicketNumber: wickets
+      });
+    }
+  }
+  return falls;
 }
 
 export function currentBowler(state) {

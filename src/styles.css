@@ -4565,3 +4565,17 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent) !impor
   .dismissed-option:active, .modal-close-button:active,
   .analysis-tabs button:active { filter: none !important; }
 }
+
+/* v23.9.9 combo scoring selectors */
+.combo-group { display: grid; gap: 8px; margin: 12px 0; }
+.combo-label { font-size: 11px; font-weight: 800; letter-spacing: .08em; opacity: .75; }
+.combo-choice-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.combo-choice-row button {
+  min-height: 44px; padding: 10px 16px; border: 2px solid currentColor; border-radius: 12px;
+  background: transparent; color: inherit; font: inherit; font-weight: 700; cursor: pointer;
+  touch-action: manipulation;
+}
+.combo-choice-row button.selected { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.combo-runs-row button { min-width: 48px; }
+.extra-wicket { font-weight: 800; }
+.ball-result-dot { min-width: fit-content; padding-inline: 6px; }

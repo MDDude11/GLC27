@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { MATCHES, MAX_OVERS, MAX_WICKETS, SUPER_OVER_MAX_OVERS, SUPER_OVER_MAX_WICKETS, scorerPath, TEAMS, sitePath, loadSettings, isStandalonePWA, isAndroid } from "./data.js";
-import { computeInnings, activeBatters, currentBowler, repairLiveForTeams } from "./engine.js";
+import { computeInnings, activeBatters, currentBowler, repairLiveForTeams, deliveryLabel } from "./engine.js";
 import { getMatch, resolveMatchFixture } from "./store.js";
 import { subscribeFirebaseMatch } from "./firebase.js";
 import { SiteFrame, ComicTitle, TeamBadge, Commentary, PlayerStats, ScorecardModal, Modal, WicketCount } from "./components.jsx";
@@ -25,14 +25,7 @@ const currentOverDeliveries = (deliveries = []) => {
   }
   return current.length ? current : lastComplete;
 };
-const deliveryResultLabel = (delivery) => {
-  if (!delivery) return "";
-  if (delivery.retired) return "RET";
-  if (delivery.wicket) return "W";
-  if (delivery.wide) return delivery.runs ? `WD+${delivery.runs}` : "WD";
-  if (delivery.noBall) return delivery.runs ? `NB+${delivery.runs}` : "NB";
-  return String(Number(delivery.runs) || 0);
-};
+const deliveryResultLabel = deliveryLabel;
 const deliveryResultClass = (delivery) => {
   if (delivery?.retired) return "is-retired";
   if (delivery?.wicket) return "is-wicket";

@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { TEAMS, loadSettings, applySettingsToDocument, THEME_KEY, getThemeMode, resolveTheme, applyThemeMode, sitePath, isStandalonePWA, isAndroid } from "./data.js";
 import { watchFirebaseConnection, subscribeFirebaseMatches, subscribeFirebaseNotifications } from "./firebase.js";
 import { flushPendingWrites } from "./store.js";
-import { computeInnings, fallOfWickets, inningsAnalytics, teamStats } from "./engine.js";
+import { computeInnings, fallOfWickets, inningsAnalytics, teamStats, deliveryLabel, deliveryDescription } from "./engine.js";
 
 const unique = (items) => [...new Set((items || []).filter(Boolean))];
 
@@ -666,8 +666,8 @@ export const Commentary = memo(function Commentary({ deliveries, limit = null })
   return <div className="commentary-list">
     {limit && normalizedDeliveries.length > limit && <div className="commentary-truncated-note">Last {limit} of {normalizedDeliveries.length} balls. Expand for the rest.</div>}
     {shown.map((d, index) => <div className={`commentary-row ${resultClass(d)}`} key={`commentary-${index}-${d.striker || "batter"}-${d.bowler || "bowler"}-${d.wicketType || d.retirementType || "run"}`}>
-      <span className="ball-mark">{d.retired ? "RET" : d.wicket ? "W" : d.noBall ? "NB" : d.wide ? "WD" : d.runs}</span>
-      <div><b>{d.striker || "—"}</b><span>{d.retired ? `${d.retirementType || "Retired"}${d.dismissed ? ` — ${d.dismissed}` : ""}` : d.wicket ? `${d.wicketType || "Wicket"}${d.dismissed ? ` — ${d.dismissed}` : ""}` : d.noBall ? "No ball" : d.wide ? "Wide" : `${d.runs} run${d.runs === 1 ? "" : "s"}`}</span></div>
+      <span className="ball-mark">{deliveryLabel(d)}</span>
+      <div><b>{d.striker || "—"}</b><span>{deliveryDescription(d)}</span></div>
       <small>{d.bowler || "—"}</small>
     </div>)}
   </div>;
@@ -685,6 +685,7 @@ export const Scorecard = memo(function Scorecard({ innings = [], superOvers = []
         <div className="scorecard-table">
           <div className="table-head"><span>Batter</span><span>R</span><span>B</span><span>4s</span><span>6s</span></div>
           {Object.entries(c.batters).map(([name, p]) => <div className="table-row" key={`${keyPrefix}-${inn.battingTeam}-bat-${name}`}><span>{name}{p.out || p.retired ? <small> · {p.dismissal}</small> : ""}</span><b>{p.runs}</b><span>{p.balls}</span><span>{p.fours}</span><span>{p.sixes}</span></div>)}
+          <div className="table-row extras-row"><span>Extras</span><b>{c.extras?.total || 0}</b><span>{c.extras?.wideRuns ? `wd ${c.extras.wideRuns}` : ""}{c.extras?.wideRuns && c.extras?.noBallRuns ? " · " : ""}{c.extras?.noBallRuns ? `nb ${c.extras.noBallRuns}` : ""}</span><span /><span /></div>
           <div className="table-head bowling-head"><span>Bowler</span><span>OV</span><span>R</span><span>W</span><span>ER</span></div>
           {Object.entries(c.bowlers).map(([name, p]) => <div className="table-row" key={`${keyPrefix}-${inn.battingTeam}-bowl-${name}`}><span>{name}</span><span>{Math.floor(p.balls / 6)}.{p.balls % 6}</span><b>{p.runs}</b><span>{p.wickets}</span><span>{p.balls ? (p.runs / (p.balls / 6)).toFixed(1) : "—"}</span></div>)}
         </div>

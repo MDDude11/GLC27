@@ -13,7 +13,7 @@ import {
   scorerPath,
   sitePath
 } from "./data.js";
-import { clone, computeInnings, describeResult, repairLiveForTeams } from "./engine.js";
+import { clone, computeInnings, describeResult, repairLiveForTeams, nextEnds, deliveryLabel } from "./engine.js";
 import { signInAdmin, observeAdminAuth } from "./firebase.js";
 import { startAdminSession, endAdminSession } from "./admin.js";
 import { getMatch, patchMatch, commitMatchUpdate, useLiveMatchState, resolveMatchFixture } from "./store.js";
@@ -58,14 +58,7 @@ const currentOverDeliveries = (deliveries = []) => {
   return current.length ? current : lastComplete;
 };
 
-const deliveryResultLabel = (delivery) => {
-  if (!delivery) return "";
-  if (delivery.retired) return "RET";
-  if (delivery.wicket) return "W";
-  if (delivery.wide) return delivery.runs ? `WD+${delivery.runs}` : "WD";
-  if (delivery.noBall) return delivery.runs ? `NB+${delivery.runs}` : "NB";
-  return String(Number(delivery.runs) || 0);
-};
+const deliveryResultLabel = deliveryLabel;
 
 const deliveryResultClass = (delivery) => {
   if (delivery?.retired) return "is-retired";
@@ -208,7 +201,7 @@ function ScorerDesk({ matchId, fixture, superOverIndex }) {
   const [toast, setToast] = useState("");
   const [wicketOpen, setWicketOpen] = useState(false);
   const [wicketOrigin, setWicketOrigin] = useState(null);
-  const [wicketDraft, setWicketDraft] = useState({ type: "Bowled", dismissed: "", outEnd: "striker", fielder: "" });
+  const [wicketDraft, setWicketDraft] = useState({ type: "Bowled", dismissed: "", outEnd: "striker", fielder: "", ballType: "legal", runs: 0 });
   const [retirementOpen, setRetirementOpen] = useState(false);
   const [retirementOrigin, setRetirementOrigin] = useState(null);
   const [retirementType, setRetirementType] = useState("Retired Hurt");
@@ -509,6 +502,8 @@ function ScorerDesk({ matchId, fixture, superOverIndex }) {
     if (!currentStage.live.striker || !currentStage.live.bowler) return setToast("Choose a striker and bowler");
     if (!soloBatter && !currentStage.live.nonStriker) return setToast("Choose the non-striker");
     if (wicket && currentStage.live.freeHit && wicketData.type !== "Run Out") return setToast("Only a run-out can be recorded on a free hit");
+    if (wicket && wide && !["Stumped", "Run Out"].includes(wicketData.type)) return setToast("Off a wide, only stumped or run out");
+    if (wicket && noBall && wicketData.type !== "Run Out") return setToast("Off a no-ball, only a run out");
 
     const legal = !wide && !noBall && !isRetireEvent;
     const delivery = {
@@ -527,6 +522,8 @@ function ScorerDesk({ matchId, fixture, superOverIndex }) {
       fielder: wicketData.fielder || "",
       outEnd: wicketData.outEnd || "",
       dismissalText: wicket || isRetireEvent ? wicketData.text : "",
+      extraType: wide ? "wide" : noBall ? "noBall" : "",
+      completedRuns: wicket && wicketData.type === "Run Out" ? runs : 0,
       ballType: currentStage.live.ballType || "pace"
     };
 
@@ -552,52 +549,21 @@ function ScorerDesk({ matchId, fixture, superOverIndex }) {
       const isRetiredHurt = isRetireEvent && wicketData.type === "Retired Hurt";
       const isRetiredOut = isRetireEvent && wicketData.type === "Retired Out";
 
-      if (!wicket && !isRetireEvent && !wide && !noBall && striker && nonStriker && runs % 2 === 1) [striker, nonStriker] = [nonStriker, striker];
-
-      if (isRunOut || isRetiredOut || isRetiredHurt) {
-        const dismissedName = wicketData.dismissed;
-        const survivor = dismissedName === stage.live.striker ? stage.live.nonStriker : stage.live.striker;
-        if (dismissedName === stage.live.striker) striker = "";
-        if (dismissedName === stage.live.nonStriker) nonStriker = "";
-        incomingSlot = dismissedName === stage.live.striker ? "striker" : "nonStriker";
-        if (isRunOut) {
-          const outEnd = wicketData.outEnd || (dismissedName === stage.live.striker ? "striker" : "nonStriker");
-          if (remaining.length <= 1) {
-            striker = remaining[0] || survivor;
-            nonStriker = "";
-            incomingSlot = "solo";
-          } else {
-            striker = outEnd === "striker" ? "" : survivor;
-            nonStriker = outEnd === "nonStriker" ? "" : survivor;
-            incomingSlot = outEnd;
-          }
-        } else if (remaining.length <= 1) {
-          striker = remaining[0] || survivor;
-          nonStriker = "";
-          incomingSlot = "solo";
-        }
-      } else if (wicket) {
-        const dismissedName = wicketData.dismissed;
-        const slot = dismissedName === stage.live.striker ? "striker" : "nonStriker";
-        if (slot === "striker") striker = ""; else nonStriker = "";
-        if (remaining.length <= 1 || nextScore.wickets >= maxWickets - 1) {
-          striker = remaining[0] || "";
-          nonStriker = "";
-          incomingSlot = "solo";
-        } else {
-          incomingSlot = slot;
-        }
-      }
-
-      if (overEnded) {
-        if (remaining.length <= 1 || nextScore.wickets >= maxWickets - 1) {
-          striker = remaining[0] || striker;
-          nonStriker = "";
-        } else if (striker && nonStriker && !wicket && !isRetireEvent) {
-          [striker, nonStriker] = [nonStriker, striker];
-        }
-        bowler = "";
-      }
+      const isRetiredHurt2 = isRetiredHurt;
+      const crossings = isRetireEvent || (wicket && !isRunOut) ? 0 : runs;
+      const solo = Boolean((wicket || isRetireEvent) && (remaining.length <= 1 || nextScore.wickets >= maxWickets));
+      const ends = nextEnds({
+        striker: stage.live.striker,
+        nonStriker: stage.live.nonStriker,
+        dismissed: (wicket || isRetireEvent) ? wicketData.dismissed : "",
+        outEnd: isRunOut ? (wicketData.outEnd || "") : "",
+        crossings,
+        overEnded,
+        solo
+      });
+      striker = ends.striker; nonStriker = ends.nonStriker; incomingSlot = ends.incomingSlot;
+      if (overEnded) bowler = "";
+      void isRetiredHurt2;
 
       const targetReached = stage.innings.length === 2 && target != null && nextScore.runs >= target;
       const inningsDone = nextScore.wickets >= maxWickets || nextScore.legal >= maxOvers * 6 || targetReached;
@@ -670,12 +636,14 @@ function ScorerDesk({ matchId, fixture, superOverIndex }) {
     }
   };
 
-  const openWicketModal = (event) => {
+  const openWicketModal = (event, preset = {}) => {
     if (!isLive) return;
     const selected = currentStage.live.striker || currentStage.live.nonStriker;
     if (!selected) return setToast("No current batter to dismiss");
     if (!currentStage.live.bowler) return setToast("Select a bowler before recording a wicket");
-    setWicketDraft({ dismissed: selected, type: "Bowled", outEnd: "striker", fielder: "" });
+    const ballType = preset.ballType || "legal";
+    const type = preset.type || (currentStage.live.freeHit ? "Run Out" : ballType === "wide" ? "Stumped" : ballType === "noBall" ? "Run Out" : "Bowled");
+    setWicketDraft({ dismissed: selected, type, outEnd: "striker", fielder: "", ballType, runs: 0 });
     setWicketOrigin(originFromEvent(event));
     setWicketOpen(true);
   };
@@ -686,7 +654,8 @@ function ScorerDesk({ matchId, fixture, superOverIndex }) {
     const fielder = wicketDraft.fielder;
     const text = `${wicketDraft.type}${fielder ? `, ${fielder}` : ""}`;
     setWicketOpen(false);
-    addDelivery(0, { wicket: true, wicketData: { ...wicketDraft, dismissed, fielder, outEnd: wicketDraft.type === "Run Out" ? wicketDraft.outEnd : dismissed === currentStage.live.striker ? "striker" : "nonStriker", text } });
+    setExpandedExtra("");
+    addDelivery(Number(wicketDraft.runs) || 0, { wicket: true, wide: wicketDraft.ballType === "wide", noBall: wicketDraft.ballType === "noBall", wicketData: { ...wicketDraft, dismissed, fielder, outEnd: wicketDraft.type === "Run Out" ? wicketDraft.outEnd : dismissed === currentStage.live.striker ? "striker" : "nonStriker", text } });
   };
 
   const openRetirement = (type, event) => {
@@ -913,14 +882,14 @@ function ScorerDesk({ matchId, fixture, superOverIndex }) {
         <div className={`special-run-row ${expandedExtra ? `is-${expandedExtra}` : ""}`}>
           {expandedExtra === "wide" ? <div className="extra-morph-group">
             <button className="extra-cancel" aria-label="Close wide options" onClick={() => setExpandedExtra("")}>×</button>
-            {[0,1,2,3,4].map((r) => <button key={`wide-${r}`} className="extra-option wide-family" disabled={!currentStage.live.bowler} onClick={() => { addDelivery(r, { wide: true }); setExpandedExtra(""); }}>{r === 0 ? "WIDE" : `WIDE+${r}`}</button>)}
+            {[0,1,2,3,4].map((r) => <button key={`wide-${r}`} className="extra-option wide-family" disabled={!currentStage.live.bowler} onClick={() => { addDelivery(r, { wide: true }); setExpandedExtra(""); }}>{r === 0 ? "WIDE" : `WIDE+${r}`}</button>)}<button className="extra-option wide-family extra-wicket" disabled={!currentStage.live.bowler} onClick={(e) => openWicketModal(e, { ballType: "wide" })}>WIDE+W</button>
           </div> : expandedExtra === "noBall" ? <div className="extra-morph-group">
             <button className="extra-cancel" aria-label="Close no-ball options" onClick={() => setExpandedExtra("")}>×</button>
-            {[0,1,2,3,4,5,6].map((r) => <button key={`nb-${r}`} className="extra-option nb-family" disabled={!currentStage.live.bowler} onClick={() => { addDelivery(r, { noBall: true }); setExpandedExtra(""); }}>{r === 0 ? "NO BALL" : `NB+${r}`}</button>)}
+            {[0,1,2,3,4,5,6].map((r) => <button key={`nb-${r}`} className="extra-option nb-family" disabled={!currentStage.live.bowler} onClick={() => { addDelivery(r, { noBall: true }); setExpandedExtra(""); }}>{r === 0 ? "NO BALL" : `NB+${r}`}</button>)}<button className="extra-option nb-family extra-wicket" disabled={!currentStage.live.bowler} onClick={(e) => openWicketModal(e, { ballType: "noBall", type: "Run Out" })}>NB+W</button>
           </div> : <>
             <button className="run-key wide-family" disabled={!currentStage.live.bowler} onClick={() => setExpandedExtra("wide")}>WIDE</button>
             <button className="run-key nb-family" disabled={!currentStage.live.bowler} onClick={() => setExpandedExtra("noBall")}>NO BALL</button>
-            <button className="run-key wicket-key" disabled={!currentStage.live.bowler} onClick={openWicketModal}>WICKET</button>
+            <button className="run-key wicket-key" disabled={!currentStage.live.bowler} onClick={(e) => openWicketModal(e)}>WICKET</button>
           </>}
         </div>
         <div className="retirement-actions"><button className="retirement-action retirement-hurt-button" disabled={!currentStage.live.bowler} onClick={(e) => openRetirement("Retired Hurt", e)}>RETIRED HURT</button><button className="retirement-action retirement-out-button" disabled={!currentStage.live.bowler} onClick={(e) => openRetirement("Retired Out", e)}>RETIRED OUT</button></div>
@@ -992,8 +961,29 @@ function SuperOverSetup({ teams, stage, onStart }) {
 }
 
 function WicketModal({ origin, state, battingPlayers, bowlingPlayers, draft, setDraft, onClose, onSubmit }) {
-  const isRunOut = draft.type === "Run Out"; const fielderNeeded = ["Caught", "Run Out", "Stumped"].includes(draft.type);
-  return <Modal origin={origin} onClose={onClose} className="wicket-modal paper-panel" ariaLabel="Dismissal control"><div className="modal-heading"><div><span className="panel-kicker">DISMISSAL CONTROL</span><ComicTitle as="h2">Record the wicket</ComicTitle></div><button className="modal-close-button close-button" onClick={onClose}>Close ×</button></div><div className="modal-scroll-content"><div className="dismissed-lock"><span>DISMISSED BATTER</span>{isRunOut ? <div className="dismissal-player-choice">{[state.live.striker, state.live.nonStriker].filter(Boolean).map((p) => <button key={p} className={draft.dismissed === p ? "selected" : ""} onClick={() => setDraft((d) => ({ ...d, dismissed: p }))}>{p}</button>)}</div> : <div className="dismissed-fixed"><b>{draft.dismissed || state.live.striker}</b><span>Selected automatically.</span></div>}</div><label>Dismissal type<select value={draft.type} onChange={(e) => setDraft((d) => ({ ...d, type: e.target.value, fielder: "" }))}>{DISMISSAL_TYPES.map((type) => <option key={type}>{type}</option>)}</select></label>{isRunOut && <label>Dismissed at<select value={draft.outEnd} onChange={(e) => setDraft((d) => ({ ...d, outEnd: e.target.value }))}><option value="striker">Striker's end</option><option value="nonStriker">Non-striker's end</option></select></label>}{fielderNeeded && <label>Fielder<select value={draft.fielder} onChange={(e) => setDraft((d) => ({ ...d, fielder: e.target.value }))}><option value="">Select fielder</option>{unique(bowlingPlayers).map((p) => <option key={p}>{p}</option>)}</select></label>}</div><div className="modal-actions"><button className="back-button viewer-family" onClick={onClose}>Cancel</button><button className="comic-button primary" onClick={onSubmit}>Confirm <span>→</span></button></div></Modal>;
+  const ballType = draft.ballType || "legal";
+  const isRunOut = draft.type === "Run Out";
+  const fielderNeeded = ["Caught", "Run Out", "Stumped"].includes(draft.type);
+  const types = ballType === "wide" ? ["Stumped", "Run Out"] : ballType === "noBall" ? ["Run Out"] : DISMISSAL_TYPES;
+  const runOptions = ballType === "wide" ? [0, 1, 2, 3, 4] : ballType === "noBall" ? [0, 1, 2, 3, 4, 5, 6] : isRunOut ? [0, 1, 2, 3, 4] : [0];
+  const runsLabel = ballType === "wide" ? "Extra wide runs (on top of the 1)" : ballType === "noBall" ? "Bat runs off the no-ball" : "Completed runs before the run out";
+  const setBallType = (next) => setDraft((d) => ({
+    ...d,
+    ballType: next,
+    runs: 0,
+    fielder: "",
+    type: next === "wide" ? "Stumped" : next === "noBall" ? "Run Out" : (d.type === "Stumped" || d.type === "Run Out" ? d.type : "Bowled"),
+    dismissed: next === "wide" ? state.live.striker : d.dismissed
+  }));
+  const setType = (type) => setDraft((d) => ({ ...d, type, fielder: "", runs: type === "Run Out" ? d.runs : 0, dismissed: type === "Run Out" ? d.dismissed : state.live.striker }));
+  return <Modal origin={origin} onClose={onClose} className="wicket-modal paper-panel" ariaLabel="Dismissal control"><div className="modal-heading"><div><span className="panel-kicker">DISMISSAL CONTROL</span><ComicTitle as="h2">Record the wicket</ComicTitle></div><button className="modal-close-button close-button" onClick={onClose}>Close ×</button></div><div className="modal-scroll-content">
+    <div className="combo-group"><span className="combo-label">BALL</span><div className="combo-choice-row">{[["legal", "Legal ball"], ["wide", "Wide"], ["noBall", "No ball"]].map(([value, label]) => <button type="button" key={value} className={ballType === value ? "selected" : ""} onClick={() => setBallType(value)}>{label}</button>)}</div></div>
+    <div className="dismissed-lock"><span>DISMISSED BATTER</span>{isRunOut ? <div className="dismissal-player-choice">{[state.live.striker, state.live.nonStriker].filter(Boolean).map((p) => <button key={p} className={draft.dismissed === p ? "selected" : ""} onClick={() => setDraft((d) => ({ ...d, dismissed: p }))}>{p}{p === state.live.striker ? " (striker)" : " (non-striker)"}</button>)}</div> : <div className="dismissed-fixed"><b>{draft.dismissed || state.live.striker}</b><span>Striker.</span></div>}</div>
+    <label>Dismissal type<select value={draft.type} onChange={(e) => setType(e.target.value)}>{types.map((type) => <option key={type}>{type}</option>)}</select></label>
+    {runOptions.length > 1 && <div className="combo-group"><span className="combo-label">{runsLabel.toUpperCase()}</span><div className="combo-choice-row combo-runs-row">{runOptions.map((r) => <button type="button" key={r} className={(Number(draft.runs) || 0) === r ? "selected" : ""} onClick={() => setDraft((d) => ({ ...d, runs: r }))}>{r}</button>)}</div></div>}
+    {isRunOut && <label>Dismissed at<select value={draft.outEnd} onChange={(e) => setDraft((d) => ({ ...d, outEnd: e.target.value }))}><option value="striker">Striker's end</option><option value="nonStriker">Non-striker's end</option></select></label>}
+    {fielderNeeded && <label>Fielder<select value={draft.fielder} onChange={(e) => setDraft((d) => ({ ...d, fielder: e.target.value }))}><option value="">Select fielder</option>{unique(bowlingPlayers).map((p) => <option key={p}>{p}</option>)}</select></label>}
+  </div><div className="modal-actions"><button className="back-button viewer-family" onClick={onClose}>Cancel</button><button className="comic-button primary" onClick={onSubmit}>Confirm <span>→</span></button></div></Modal>;
 }
 
 function RetirementModal({ origin, type, player, players, onChange, onClose, onSubmit }) {
