@@ -19,169 +19,96 @@ const deliveryList = (value = []) => {
 
 export function HalftoneField() {
   const canvasRef = useRef(null);
-  const pointerRef = useRef({ x: -1000, y: -1000, active: false });
-  const targetRef = useRef({ x: -1000, y: -1000 });
-  const rafRef = useRef(0);
-  const runningRef = useRef(false);
-
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return undefined;
     const ctx = canvas.getContext("2d", { alpha: true });
-    const baseCanvas = document.createElement("canvas");
-    const baseCtx = baseCanvas.getContext("2d", { alpha: true });
-    const fine = window.matchMedia("(hover: hover) and (pointer: fine)");
-    let width = 0;
-    let height = 0;
-    let dpr = 1;
-    let gap = 28;
+    let width = 0, height = 0, dpr = 1, gap = 28, raf = 0, running = false;
     let rgb = "245,238,223";
-    let baseReady = false;
-
-    const getRGB = () => getComputedStyle(document.documentElement).getPropertyValue("--halftone-rgb").trim() || "245,238,223";
-
-    const drawDot = (targetCtx, x, y, current = null) => {
-      const dotX = x;
-      const dotY = y;
-      let dotR = 1.15;
-      if (current?.active && fine.matches) {
-        const dx = current.x - x;
-        const dy = current.y - y;
-        const dist = Math.hypot(dx, dy);
-        const radius = gap * 4.2;
-        const influence = Math.max(0, 1 - dist / radius);
-        if (influence > 0) {
-          const eased = influence * influence * (3 - 2 * influence);
-          dotR += 5.4 * eased;
-        }
-      }
-      targetCtx.beginPath();
-      targetCtx.fillStyle = `rgba(${rgb},.18)`;
-      targetCtx.arc(dotX, dotY, dotR, 0, Math.PI * 2);
-      targetCtx.fill();
-    };
-
-    const buildBase = () => {
-      rgb = getRGB();
-      baseCanvas.width = Math.round(width * dpr);
-      baseCanvas.height = Math.round(height * dpr);
-      baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      baseCtx.clearRect(0, 0, width, height);
+    // Trail of recent pointer positions; dots are pulled toward the trail,
+    // strongest at the head, so the grid visibly follows the cursor/finger.
+    const trail = [];
+    const head = { x: -1000, y: -1000, tx: -1000, ty: -1000, active: false, strength: 0 };
+    const reduced = () => {
       const root = document.documentElement;
-      const effectsDisabled = root.dataset.reduceMotion === "1"
-        || root.dataset.fastApp === "1"
-        || root.dataset.reduceBackground === "1";
-      if (effectsDisabled) {
-        baseReady = false;
-        return;
-      }
+      return root.dataset.reduceMotion === "1" || root.dataset.fastApp === "1"
+        || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    };
+    const getRGB = () => getComputedStyle(document.documentElement).getPropertyValue("--halftone-rgb").trim() || rgb;
+    const paint = () => {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+      const radius = gap * 5.2;
       for (let y = gap * .55; y < height + gap; y += gap) {
         for (let x = gap * .55; x < width + gap; x += gap) {
-          drawDot(baseCtx, x, y);
-        }
-      }
-      baseReady = true;
-    };
-
-    const paint = () => {
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      if (!baseReady) return;
-      ctx.drawImage(baseCanvas, 0, 0);
-      const current = pointerRef.current;
-      if (!current.active || !fine.matches) return;
-
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const radius = gap * 4.8;
-      const minX = Math.max(gap * .55, Math.floor((current.x - radius) / gap) * gap + gap * .55);
-      const maxX = Math.min(width + gap, Math.ceil((current.x + radius) / gap) * gap + gap * .55);
-      const minY = Math.max(gap * .55, Math.floor((current.y - radius) / gap) * gap + gap * .55);
-      const maxY = Math.min(height + gap, Math.ceil((current.y + radius) / gap) * gap + gap * .55);
-      for (let y = minY; y <= maxY; y += gap) {
-        for (let x = minX; x <= maxX; x += gap) {
-          const dx = current.x - x;
-          const dy = current.y - y;
-          const dist = Math.hypot(dx, dy);
-          const influence = Math.max(0, 1 - dist / radius);
-          if (influence <= 0) continue;
-          ctx.save();
-          ctx.globalCompositeOperation = "destination-out";
+          let pullX = 0, pullY = 0, glow = 0;
+          if (head.strength > 0.01) {
+            for (let i = 0; i < trail.length; i += 1) {
+              const t = trail[i];
+              const dx = t.x - x, dy = t.y - y;
+              const dist = Math.hypot(dx, dy) || 1;
+              const fall = Math.max(0, 1 - dist / radius);
+              if (!fall) continue;
+              const w = fall * fall * t.life * head.strength;
+              pullX += (dx / dist) * w * gap * 0.42;
+              pullY += (dy / dist) * w * gap * 0.42;
+              glow = Math.max(glow, w);
+            }
+          }
           ctx.beginPath();
-          ctx.arc(x, y, 8.2, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(${rgb},${(0.16 + glow * 0.5).toFixed(3)})`;
+          ctx.arc(x + pullX, y + pullY, 1.15 + glow * 3.4, 0, Math.PI * 2);
           ctx.fill();
-          ctx.restore();
-          drawDot(ctx, x, y, current);
         }
       }
     };
-
     const resize = () => {
-      width = window.innerWidth;
-      height = window.innerHeight;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
-      gap = Math.max(22, Math.min(34, Math.round(width / 45)));
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
-      canvas.style.width = `${width}px`;
-      canvas.style.height = `${height}px`;
-      buildBase();
-      paint();
+      width = window.innerWidth; height = window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, width < 700 ? 1.5 : 2);
+      gap = Math.max(24, Math.min(34, Math.round(width / 42)));
+      canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr);
+      canvas.style.width = `${width}px`; canvas.style.height = `${height}px`;
+      rgb = getRGB(); paint();
     };
-
-    const stop = () => {
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
-      rafRef.current = 0;
-      runningRef.current = false;
-    };
-
+    const stop = () => { if (raf) cancelAnimationFrame(raf); raf = 0; running = false; };
     const tick = () => {
-      const p = pointerRef.current;
-      const t = targetRef.current;
-      p.x += (t.x - p.x) * .34;
-      p.y += (t.y - p.y) * .34;
+      if (document.hidden) { stop(); return; }
+      head.x += (head.tx - head.x) * 0.32;
+      head.y += (head.ty - head.y) * 0.32;
+      head.strength += ((head.active ? 1 : 0) - head.strength) * 0.08;
+      trail.unshift({ x: head.x, y: head.y, life: 1 });
+      if (trail.length > 14) trail.pop();
+      trail.forEach((t, i) => { t.life = Math.max(0, 1 - i / 14) * (head.active ? 1 : head.strength); });
       paint();
-      const settled = Math.abs(t.x - p.x) < 0.35 && Math.abs(t.y - p.y) < 0.35;
-      if (p.active && !settled) rafRef.current = requestAnimationFrame(tick);
-      else stop();
+      if (head.active || head.strength > 0.02) raf = requestAnimationFrame(tick);
+      else { trail.length = 0; paint(); stop(); }
     };
-
-    const start = () => {
-      if (runningRef.current) return;
-      runningRef.current = true;
-      rafRef.current = requestAnimationFrame(tick);
-    };
-
+    const start = () => { if (!running && !reduced()) { running = true; raf = requestAnimationFrame(tick); } };
     const move = (event) => {
-      const root = document.documentElement;
-      if (!fine.matches || root.dataset.reduceMotion === "1" || root.dataset.fastApp === "1" || root.dataset.reduceBackground === "1") return;
-      targetRef.current = { x: event.clientX, y: event.clientY };
-      pointerRef.current.active = true;
-      start();
+      if (reduced()) return;
+      head.tx = event.clientX; head.ty = event.clientY;
+      if (!head.active) { head.x = head.tx; head.y = head.ty; }
+      head.active = true; start();
     };
-    const leave = () => {
-      pointerRef.current.active = false;
-      paint();
-      stop();
-    };
-    const themeObserver = new MutationObserver(() => {
-      buildBase();
-      paint();
-    });
-    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-accent", "data-reduce-motion", "data-fast-app", "data-reduce-background"] });
-
+    const leave = () => { head.active = false; start(); };
+    const observer = new MutationObserver(() => { rgb = getRGB(); paint(); });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-accent", "data-reduce-motion", "data-fast-app", "data-reduce-background"] });
+    const onVis = () => { if (document.hidden) stop(); else paint(); };
     resize();
     window.addEventListener("resize", resize, { passive: true });
     window.addEventListener("pointermove", move, { passive: true });
-    window.addEventListener("pointerleave", leave, { passive: true });
+    window.addEventListener("pointerdown", move, { passive: true });
+    document.addEventListener("pointerleave", leave, { passive: true });
+    document.addEventListener("visibilitychange", onVis);
     return () => {
-      stop();
-      themeObserver.disconnect();
+      stop(); observer.disconnect();
       window.removeEventListener("resize", resize);
       window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerleave", leave);
+      window.removeEventListener("pointerdown", move);
+      document.removeEventListener("pointerleave", leave);
+      document.removeEventListener("visibilitychange", onVis);
     };
   }, []);
-
   return <canvas ref={canvasRef} className="halftone-field" aria-hidden="true" />;
 }
 
@@ -640,8 +567,20 @@ export function SiteFrame({ children, active = "" }) {
       <div className="topbar-actions"><button type="button" className="theme-quick-toggle" onClick={toggleTheme} aria-label={resolvedTheme === "dark" ? "Switch to light mode" : "Switch to dark mode"} title={resolvedTheme === "dark" ? "Light mode" : "Dark mode"}><span aria-hidden="true">{resolvedTheme === "dark" ? "☀" : "☾"}</span></button></div>
     </header>
     {children}
-    <footer className="site-footer"><span>Gala Luxuria Cup 2027</span></footer>
+    <BackToTop />
   </div>;
+}
+
+function BackToTop() {
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setShow(window.scrollY > 700);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+  if (!show) return null;
+  return <button type="button" className="back-to-top" aria-label="Back to top" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>↑ Top</button>;
 }
 
 export function ComicTitle({ as: Tag = "h1", children, className = "" }) {

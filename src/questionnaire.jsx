@@ -202,6 +202,24 @@ const STATUS_TEXT = {
   changes_requested: ["Needs a fix", "The organisers will message you about what to change."],
   rejected: ["Not selected", "Thanks for putting your name down."]
 };
+function CopyIdButton({ value, label = "Copy Application ID" }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(value); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch {}
+  };
+  return <button type="button" className="comic-button copy-id-button" onClick={copy} aria-live="polite">{copied ? "Copied ✓" : label}</button>;
+}
+function ShareRegistrationButton() {
+  const [copied, setCopied] = useState(false);
+  const share = async () => {
+    const url = window.location.origin + window.location.pathname;
+    try {
+      if (navigator.share) await navigator.share({ title: "GLC27 Registration", text: "Register for Gala Luxuria Cup 2027", url });
+      else { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000); }
+    } catch {}
+  };
+  return <button type="button" className="comic-button share-registration-button" onClick={share}>{copied ? "Link copied ✓" : "Share registration link"}</button>;
+}
 function StatusLookup() {
   const [identifier, setIdentifier] = useState("");
   const [email, setEmail] = useState("");
@@ -234,6 +252,7 @@ function StatusLookup() {
         <div><dt>Registration no.</dt><dd>{result.registrationNumber}</dd></div>
         {result.temporaryPlayerId && !result.playerId && <div><dt>Temporary ID</dt><dd>{result.temporaryPlayerId}</dd></div>}
         {result.playerId && <div><dt>Player ID</dt><dd>{result.playerId}</dd></div>}
+        <div><dt>Copy</dt><dd><CopyIdButton value={result.applicationId} /></dd></div>
         <div><dt>Submitted</dt><dd>{new Date(result.submittedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</dd></div>
       </dl>
     </div>}
@@ -478,6 +497,8 @@ export default function QuestionnairePage() {
         {submission && <div className="registration-success-meta"><span>APPLICATION ID</span><strong>{submission.applicationId}</strong><span>REGISTRATION NO.</span><strong>{submission.registrationNumber}</strong><span>Use these with your email to check your status above.</span></div>}
         <div className="registration-success-actions">
           {submission && <button className="comic-button primary" type="button" onClick={downloadPdf}>Download PDF ↓</button>}
+          {submission && <CopyIdButton value={submission.applicationId} />}
+          <ShareRegistrationButton />
           <button className="comic-button registration-new-button" type="button" onClick={startAnother}>Start another registration</button>
         </div>
         {deliveryStatus && <p className="registration-submit-status is-success" role="status">{deliveryStatus}</p>}
