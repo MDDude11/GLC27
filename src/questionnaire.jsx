@@ -231,15 +231,15 @@ function ShareRegistrationButton() {
 }
 function StatusLookup() {
   const [identifier, setIdentifier] = useState("");
-  const [email, setEmail] = useState("");
+  const [dob, setDob] = useState("");
   const [result, setResult] = useState(null);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const check = async (event) => {
     event.preventDefault(); setBusy(true); setMessage(""); setResult(null);
     try {
-      const found = await lookupRegistrationStatus(identifier, email);
-      if (!found) setMessage("No match. Check the ID and email, or message the organisers.");
+      const found = await lookupRegistrationStatus(identifier, dob);
+      if (!found) setMessage("No match. Check the Application ID and date of birth, or message the organisers.");
       else setResult(found);
     } catch (error) { setMessage(error.message || "Couldn't check just now. Try again."); }
     finally { setBusy(false); }
@@ -247,10 +247,10 @@ function StatusLookup() {
   const text = result ? (STATUS_TEXT[result.status] || STATUS_TEXT.pending) : null;
   return <section className="status-lookup comic-panel paper-panel" aria-labelledby="status-lookup-title">
     <div><span className="panel-kicker">ALREADY REGISTERED?</span><h2 id="status-lookup-title">Check your status</h2>
-    <p>Application ID or registration number, plus the email you used.</p></div>
+    <p>Your Application ID, plus the date of birth you registered with.</p></div>
     <form onSubmit={check}>
-      <label>Application ID / registration number<input value={identifier} onChange={(e) => setIdentifier(e.target.value)} placeholder="GLC27-APP-…" autoComplete="off" required /></label>
-      <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" required /></label>
+      <label>Application ID<input value={identifier} onChange={(e) => setIdentifier(e.target.value)} placeholder="GLC27-APP-…" autoComplete="off" required /></label>
+      <label>Date of birth<input type="date" value={dob} onChange={(e) => setDob(e.target.value)} autoComplete="bday" required /></label>
       <button className="comic-button primary" type="submit" disabled={busy}>{busy ? "Checking…" : "Check status"}</button>
     </form>
     {message && <p className="status-lookup-message" role="alert">{message}</p>}
@@ -468,7 +468,7 @@ export default function QuestionnairePage() {
 
       await submitFirebaseRegistration(record);
       setSubmitted(true);
-      setDeliveryStatus("Saved. Keep your Application ID safe.");
+      setDeliveryStatus("Saved. Keep your Application ID safe, you will need it with your date of birth to check your status.");
     } catch (error) {
       console.error("Registration archive submission failed.", error);
       if (localSubmission && error.code !== "duplicate-email") {
@@ -519,7 +519,7 @@ export default function QuestionnairePage() {
         <span className="panel-kicker">GLC27 / REGISTRATION</span>
         <ComicTitle as="h2">Registration submitted.</ComicTitle>
         <p>{submission ? "Form\u2019s in. Download your PDF and keep your Application ID safe." : "Thank you. Your response has been received."}</p>
-        {submission && <div className="registration-success-meta"><span>APPLICATION ID</span><strong>{submission.applicationId}</strong><span>REGISTRATION NO.</span><strong>{submission.registrationNumber}</strong><span>Use these with your email to check your status above.</span></div>}
+        {submission && <div className="registration-success-meta"><span>APPLICATION ID</span><strong>{submission.applicationId}</strong><span>REGISTRATION NO.</span><strong>{submission.registrationNumber}</strong><span>Keep your Application ID safe. Use it with your date of birth to check your status above.</span></div>}
         <div className="registration-success-actions">
           {submission && <button className="comic-button primary" type="button" onClick={downloadPdf}>Download PDF ↓</button>}
           {submission && <CopyIdButton value={submission.applicationId} />}

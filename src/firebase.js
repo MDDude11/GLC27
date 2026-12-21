@@ -359,44 +359,57 @@ function registrationPath(registrationId) {
 
 
 export function normalizeRegistrationEmail(email) { return String(email || "").trim().toLowerCase(); }
-export async function registrationEmailHash(email) {
-  const bytes = new TextEncoder().encode(normalizeRegistrationEmail(email));
+async function sha256HexText(text) {
+  const bytes = new TextEncoder().encode(text);
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
-function statusRecord({ applicationId, registrationNumber, emailHash, status, submittedAt, temporaryPlayerId = "", playerId = "" }) {
-  const out = { applicationId, registrationNumber, emailHash, status, submittedAt: Number(submittedAt) || Date.now() };
+export async function registrationEmailHash(email) {
+  return sha256HexText(normalizeRegistrationEmail(email));
+}
+// Application ID accepted with or without the GLC27-APP- prefix, any case,
+// with spaces anywhere (e.g. "glc27 app ab12 cd34" or just the suffix).
+export function normalizeApplicationId(identifier) {
+  const compact = String(identifier || "").replace(/\s+/g, "").toUpperCase();
+  const match = /^(?:GLC27-?APP-?|APP-?)?([A-Z0-9]{8,20})$/.exec(compact);
+  return match ? `GLC27-APP-${match[1]}` : "";
+}
+// Strict YYYY-MM-DD (what the date input and stored answers use), real dates only.
+export function normalizeDateOfBirth(dob) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dob || "").trim());
+  if (!match) return "";
+  const [, y, m, d] = match.map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  if (date.getUTCFullYear() !== y || date.getUTCMonth() !== m - 1 || date.getUTCDate() !== d) return "";
+  return `${match[1]}-${match[2]}-${match[3]}`;
+}
+// Status index stores only this verifier, never the raw date of birth.
+// DOB alone is low-entropy; it only works combined with the random
+// Application ID, which is the actual secret.
+export async function registrationDobVerifier(applicationId, dob) {
+  const id = normalizeApplicationId(applicationId);
+  const born = normalizeDateOfBirth(dob);
+  if (!id || !born) return "";
+  return sha256HexText(`${id}|${born}`);
+}
+function statusRecord({ applicationId, registrationNumber, dobVerifier, status, submittedAt, temporaryPlayerId = "", playerId = "" }) {
+  const out = { applicationId, registrationNumber, dobVerifier, status, submittedAt: Number(submittedAt) || Date.now() };
   if (temporaryPlayerId) out.temporaryPlayerId = temporaryPlayerId;
   if (playerId) out.playerId = playerId;
   return out;
 }
-export async function checkRegistrationDuplicate(email) {
-  await prepareRegistrationSecurity();
-  const hash = await registrationEmailHash(email);
-  const { database, ref, get } = await loadFirebase();
-  const snap = await get(ref(database, `registrationEmailIndex/${hash}`));
-  return snap.exists() ? snap.val() : null;
-}
-export async function lookupRegistrationStatus(identifier, email) {
-  const id = String(identifier || "").trim().toUpperCase();
-  if (!normalizeRegistrationEmail(email)) throw new Error("Enter the email you registered with.");
+export async function lookupRegistrationStatus(identifier, dob) {
+  const applicationId = normalizeApplicationId(identifier);
+  if (!applicationId) throw new Error("Enter your Application ID.");
+  if (!normalizeDateOfBirth(dob)) throw new Error("Enter your date of birth.");
   await prepareRegistrationSecurity();
   const { database, ref, get } = await loadFirebase();
-  let applicationId = id;
-  if (/^GLC[A-Z]{2}[0-9]{4}27-[A-Z]{2}-[0-9]{3}$/.test(id)) {
-    const snap = await get(ref(database, `registrationStatusLookup/${id}`));
-    if (!snap.exists()) return null;
-    applicationId = snap.val();
-  } else if (/^GLC27-2027-[A-Z0-9]+-([A-Z0-9]{8,20})$/.test(id)) {
-    applicationId = `GLC27-APP-${id.split("-").at(-1)}`;
-  } else if (!/^GLC27-APP-[A-Z0-9]{8,20}$/.test(id)) {
-    throw new Error("Enter your Application ID or registration number.");
-  }
   const snap = await get(ref(database, `registrationStatus/${applicationId}`));
   if (!snap.exists()) return null;
   const value = snap.val();
-  const hash = await registrationEmailHash(email);
-  if (value.emailHash !== hash) return null;
+  const verifier = await registrationDobVerifier(applicationId, dob);
+  // Wrong DOB (or a record not backfilled yet) reveals nothing.
+  if (!value.dobVerifier || value.dobVerifier !== verifier) return null;
   return {
     applicationId: value.applicationId || applicationId,
     registrationNumber: value.registrationNumber || "",
@@ -406,23 +419,41 @@ export async function lookupRegistrationStatus(identifier, email) {
     playerId: value.playerId || ""
   };
 }
+// Admin-only backfill/repair: writes the DOB verifier (and any stale status
+// fields) for records missing it, e.g. registrations from before v23.9.11.
+// Reads each index child first and only writes real differences, so opening
+// the dashboard does not rewrite everything. Legacy registrationStatusLookup
+// entries are left untouched; nothing writes that node any more.
 export async function syncRegistrationIndexes(records) {
   const { auth } = await loadFirebaseAuth();
-  if (!isAdminUser(auth.currentUser)) return;
+  if (!isAdminUser(auth.currentUser)) return 0;
   await prepareRegistrationSecurity();
-  const { database, ref, update } = await loadFirebase();
+  const { database, ref, get, update } = await loadFirebase();
   const updates = {};
   for (const r of Object.values(records || {})) {
     if (!r?.id) continue;
-    const applicationId = r.applicationId || `GLC27-APP-${String(r.id).split("-").filter(Boolean).at(-1)}`;
+    const applicationId = normalizeApplicationId(r.applicationId)
+      || `GLC27-APP-${String(r.id).split("-").filter(Boolean).at(-1)}`;
     const email = r.playerEmail || r.answers?.email || "";
-    if (!email || !r.registrationNumber) continue;
-    const hash = await registrationEmailHash(email);
-    updates[`registrationStatus/${applicationId}`] = statusRecord({ applicationId, registrationNumber: r.registrationNumber, emailHash: hash, status: r.status || "pending", submittedAt: r.submittedAt, temporaryPlayerId: r.temporaryPlayerId || "", playerId: r.playerId || "" });
-    updates[`registrationEmailIndex/${hash}`] = applicationId;
-    updates[`registrationStatusLookup/${r.registrationNumber}`] = applicationId;
+    const dobVerifier = await registrationDobVerifier(applicationId, r.answers?.dob || "");
+    if (!dobVerifier || !r.registrationNumber) continue;
+    const wanted = statusRecord({ applicationId, registrationNumber: r.registrationNumber, dobVerifier, status: r.status || "pending", submittedAt: r.submittedAt, temporaryPlayerId: r.temporaryPlayerId || "", playerId: r.playerId || "" });
+    const currentSnap = await get(ref(database, `registrationStatus/${applicationId}`));
+    const current = currentSnap.exists() ? currentSnap.val() : null;
+    const statusStale = !current
+      || Object.keys(wanted).some((key) => current[key] !== wanted[key])
+      || Object.keys(current).some((key) => !(key in wanted));
+    if (statusStale) updates[`registrationStatus/${applicationId}`] = wanted;
+    if (email) {
+      const hash = await registrationEmailHash(email);
+      const indexSnap = await get(ref(database, `registrationEmailIndex/${hash}`));
+      if (!indexSnap.exists() || indexSnap.val() !== applicationId) {
+        updates[`registrationEmailIndex/${hash}`] = applicationId;
+      }
+    }
   }
   if (Object.keys(updates).length) await update(ref(database), updates);
+  return Object.keys(updates).length;
 }
 
 export async function submitFirebaseRegistration(record) {
@@ -432,9 +463,9 @@ export async function submitFirebaseRegistration(record) {
   if (!/^GLC27-APP-[A-Z0-9]{8,20}$/.test(String(record.applicationId || ""))) throw new Error("Invalid application identifier.");
   await prepareRegistrationSecurity();
   const email = record.playerEmail || record.answers?.email || "";
-  const existing = await checkRegistrationDuplicate(email);
-  if (existing) { const dup = new Error("This email is already registered. Check your status at the top of this page, or message the organisers if something's wrong."); dup.code = "duplicate-email"; throw dup; }
   const emailHash = await registrationEmailHash(email);
+  const dobVerifier = await registrationDobVerifier(record.applicationId, record.answers?.dob || "");
+  if (!dobVerifier) throw new Error("A valid date of birth is required.");
   const { database, ref, update } = await loadFirebase();
   const { pdfBase64, ...metadata } = record;
   const pdfRecord = {
@@ -453,13 +484,18 @@ export async function submitFirebaseRegistration(record) {
     [registrationPath(record.id)]: metadata,
     [`registrationPdfs/${record.id}`]: pdfRecord,
     [`registrationNumberIndex/${record.registrationNumber}`]: record.id,
-    [`registrationStatus/${record.applicationId}`]: statusRecord({ applicationId: record.applicationId, registrationNumber: record.registrationNumber, emailHash, status: "pending", submittedAt: record.submittedAt }),
-    [`registrationEmailIndex/${emailHash}`]: record.applicationId,
-    [`registrationStatusLookup/${record.registrationNumber}`]: record.applicationId
+    [`registrationStatus/${record.applicationId}`]: statusRecord({ applicationId: record.applicationId, registrationNumber: record.registrationNumber, dobVerifier, status: "pending", submittedAt: record.submittedAt }),
+    [`registrationEmailIndex/${emailHash}`]: record.applicationId
   });
   } catch (submitError) {
-    const again = await checkRegistrationDuplicate(email).catch(() => null);
-    if (again) { const dup = new Error("This email is already registered. Check your status at the top of this page, or message the organisers if something's wrong."); dup.code = "duplicate-email"; throw dup; }
+    // The email index is create-only and not publicly readable, so a
+    // permission failure on this atomic write is how a duplicate email
+    // (or a squatted index entry) shows up. Nothing was written.
+    if (/permission/i.test(String(submitError?.code || submitError?.message || ""))) {
+      const dup = new Error("This email is already registered. Check your status at the top of this page with your Application ID and date of birth, or message the organisers if something's wrong.");
+      dup.code = "duplicate-email";
+      throw dup;
+    }
     throw submitError;
   }
   return { id: record.id, saved: true };
@@ -591,11 +627,20 @@ export async function updateFirebaseRegistrationReview(registrationId, { status,
     }
   }
   const reviewEmail = current.playerEmail || current.answers?.email || "";
-  if (reviewEmail && current.registrationNumber) {
-    const hash = await registrationEmailHash(reviewEmail);
-    updates[`registrationStatus/${applicationId}`] = statusRecord({ applicationId, registrationNumber: current.registrationNumber, emailHash: hash, status, submittedAt: current.submittedAt, temporaryPlayerId: temporaryPlayerId || current.temporaryPlayerId || "", playerId: playerId || current.playerId || "" });
-    updates[`registrationEmailIndex/${hash}`] = applicationId;
-    updates[`registrationStatusLookup/${current.registrationNumber}`] = applicationId;
+  if (current.registrationNumber) {
+    let dobVerifier = await registrationDobVerifier(applicationId, current.answers?.dob || "");
+    if (!dobVerifier) {
+      // No DOB on the record: keep whatever verifier the index already has.
+      const statusSnap = await get(ref(database, `registrationStatus/${applicationId}`));
+      dobVerifier = statusSnap.exists() ? (statusSnap.val()?.dobVerifier || "") : "";
+    }
+    if (dobVerifier) {
+      updates[`registrationStatus/${applicationId}`] = statusRecord({ applicationId, registrationNumber: current.registrationNumber, dobVerifier, status, submittedAt: current.submittedAt, temporaryPlayerId: temporaryPlayerId || current.temporaryPlayerId || "", playerId: playerId || current.playerId || "" });
+    }
+    if (reviewEmail) {
+      const hash = await registrationEmailHash(reviewEmail);
+      updates[`registrationEmailIndex/${hash}`] = applicationId;
+    }
   }
   await update(ref(database), updates);
   return { saved: true, applicationId, temporaryPlayerId: temporaryPlayerId || current.temporaryPlayerId || "", playerId: playerId || current.playerId || "" };

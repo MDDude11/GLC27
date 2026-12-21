@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ComicTitle } from "./components.jsx";
 import {
   getFirebaseRegistrationAuditLogs,
   getFirebaseRegistrationPdf,
   listFirebaseRegistrations,
   subscribeFirebaseRegistrations,
+  syncRegistrationIndexes,
   updateFirebaseRegistrationReview
 } from "./firebase.js";
 import { getVerifiedRegistrationPdf, downloadPdfBytes, registrationPdfFilename } from "./registration-pdf.js";
@@ -86,19 +87,19 @@ function contactLinks(record) {
   let subject, body;
   if (status === "accepted") {
     subject = `You're in — GLC27 Player ID ${record.playerId || ""}`.trim();
-    body = [`Hi ${firstName},`, "", `You're accepted for GLC27. Your permanent Player ID is ${record.playerId || ""}.`, "Keep it safe. Team news comes later.", "", `Application ID: ${appId}`, "", "See you out there,", "GLC27 organisers"].join("\n");
+    body = [`Hi ${firstName},`, "", `You're accepted for GLC27. Your permanent Player ID is ${record.playerId || ""}.`, "Keep it safe. Team news comes later.", "", `Application ID: ${appId}`, "Check your status any time on the registration page with your Application ID and date of birth.", "", "See you out there,", "GLC27 organisers"].join("\n");
   } else if (status === "changes_requested") {
     subject = `GLC27 registration — one thing to fix (${appId})`;
-    body = [`Hi ${firstName},`, "", "Quick fix needed on your GLC27 registration:", "[write what needs changing here]", "", `Application ID: ${appId}`, "", "Thanks,", "GLC27 organisers"].join("\n");
+    body = [`Hi ${firstName},`, "", "Quick fix needed on your GLC27 registration:", "[write what needs changing here]", "", `Application ID: ${appId}`, "Check your status any time on the registration page with your Application ID and date of birth.", "", "Thanks,", "GLC27 organisers"].join("\n");
   } else if (status === "rejected") {
     subject = `GLC27 registration update (${appId})`;
-    body = [`Hi ${firstName},`, "", "Thanks for registering for GLC27. We could not fit you in this time.", "", `Application ID: ${appId}`, "", "GLC27 organisers"].join("\n");
+    body = [`Hi ${firstName},`, "", "Thanks for registering for GLC27. We could not fit you in this time.", "", `Application ID: ${appId}`, "Check your status any time on the registration page with your Application ID and date of birth.", "", "GLC27 organisers"].join("\n");
   } else if (status === "pending") {
     subject = `GLC27 registration received (${appId})`;
-    body = [`Hi ${firstName},`, "", "We've got your GLC27 registration. It's with the organisers for review.", "We'll message you once it's approved.", "", `Application ID: ${appId}`, record.registrationNumber ? `Registration number: ${record.registrationNumber}` : "", "", "Thanks,", "GLC27 organisers"].filter(Boolean).join("\n");
+    body = [`Hi ${firstName},`, "", "We've got your GLC27 registration. It's with the organisers for review.", "We'll message you once it's approved.", "", `Application ID: ${appId}`, record.registrationNumber ? `Registration number: ${record.registrationNumber}` : "", "Check your status any time on the registration page with your Application ID and date of birth.", "", "Thanks,", "GLC27 organisers"].filter(Boolean).join("\n");
   } else {
     subject = `GLC27 registration — please confirm your details (${appId})`;
-    body = [`Hi ${firstName},`, "", "Your GLC27 registration is approved" + (tempId ? ` and your temporary ID is ${tempId}.` : "."), "Confirm your details are right, or tell us what needs changing. Then we accept it and issue your permanent Player ID.", "", `Application ID: ${appId}`, record.registrationNumber ? `Registration number: ${record.registrationNumber}` : "", "", "Thanks,", "GLC27 organisers"].filter(Boolean).join("\n");
+    body = [`Hi ${firstName},`, "", "Your GLC27 registration is approved" + (tempId ? ` and your temporary ID is ${tempId}.` : "."), "Confirm your details are right, or tell us what needs changing. Then we accept it and issue your permanent Player ID.", "", `Application ID: ${appId}`, record.registrationNumber ? `Registration number: ${record.registrationNumber}` : "", "Check your status any time on the registration page with your Application ID and date of birth.", "", "Thanks,", "GLC27 organisers"].filter(Boolean).join("\n");
   }
   return {
     email, phone, guardianPhone, message: body,
@@ -151,6 +152,7 @@ export default function RegistrationAdmin() {
   const [auditEvents, setAuditEvents] = useState([]);
   const [auditLoading, setAuditLoading] = useState(false);
   const [lastSeenAt] = useState(() => Number(localStorage.getItem("glc27-admin-last-seen") || 0));
+  const indexSyncSignature = useRef("");
 
   useEffect(() => {
     let active = true;
@@ -190,6 +192,19 @@ export default function RegistrationAdmin() {
   }, [preview]);
 
   const rows = useMemo(() => Object.values(registrations || {}).filter(Boolean).sort((a, b) => Number(b.submittedAt || 0) - Number(a.submittedAt || 0)), [registrations]);
+  // Backfill/repair status indexes (DOB verifier for pre-v23.9.11 records,
+  // corrected DOBs, stale statuses). Runs once per distinct record set;
+  // syncRegistrationIndexes only writes real differences.
+  useEffect(() => {
+    if (!rows.length) return;
+    const signature = rows.map((r) => [r.id, r.status || "pending", r.answers?.dob || "", r.temporaryPlayerId || "", r.playerId || ""].join(":")).join("|");
+    if (indexSyncSignature.current === signature) return;
+    indexSyncSignature.current = signature;
+    syncRegistrationIndexes(registrations).catch((syncError) => {
+      console.warn("Registration index backfill failed; will retry on next change.", syncError);
+      indexSyncSignature.current = "";
+    });
+  }, [registrations, rows]);
   const newCount = rows.filter((r) => Number(r.submittedAt || 0) > lastSeenAt && lastSeenAt > 0).length;
   useEffect(() => { if (rows.length) localStorage.setItem("glc27-admin-last-seen", String(Date.now())); }, [rows.length]);
   const counts = useMemo(() => ({
@@ -463,11 +478,11 @@ export default function RegistrationAdmin() {
       <ul>
         <li><b>Approve</b> gives a temporary ID (GLC27-TMP-…). Message the player, confirm details.</li>
         <li><b>Accept</b> gives the permanent Player ID (GLC27-PLY-…) and puts them in Accepted players.</li>
-        <li>Players check their own status on the registration page with Application ID + email. One registration per email.</li>
+        <li>Players check their own status on the registration page with Application ID + date of birth. One registration per email.</li>
         <li>Contact buttons open WhatsApp/email with the message ready. Internal notes never go to players.</li>
         <li>Export CSV before big decisions. PDFs here are the originals, checked by fingerprint.</li>
         <li>Do not change Firebase rules or App Check settings casually. Site is on the free plan, keep it that way.</li>
-        <li>Current version: v23.9.10.</li>
+        <li>Current version: v23.9.11.</li>
       </ul>
     </section>}
 
