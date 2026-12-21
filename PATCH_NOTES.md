@@ -1,3 +1,12 @@
+# v23.9.10 — Full-site check: test matches, fixes everywhere
+
+- Played through test matches end to end: chases, ties, super overs, all-out, last-ball wides, free hits, retired hurt, last batter standing. Fixed the last batter losing strike on odd runs.
+- Viewer now follows super overs live, says who is batting, shows the target at the break and what is needed off how many balls. Share button added.
+- Scorer: keyboard scoring (0-6, W, N, U), tap an empty player card to choose, share result, manual adjustments count towards the result, reset really resets.
+- Registration: age must match date of birth, pending players get the right message, safer CSV export, dashboard no longer rewrites indexes on every load.
+- Faster: pages load only what they need, icons are much smaller, offline cache fetches each file once.
+- Pop-ups trap focus properly, focus rings visible in light mode, phone tap targets back to 44px.
+
 # v23.9.9 — Combo scoring: wide/no-ball/run-out together
 
 - Wide + stumped or run out, wide with extra runs, no-ball + runs or run out, and run out with up to 4 completed runs.
