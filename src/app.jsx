@@ -57,7 +57,7 @@ export default function AppPage() {
 
   return <SiteFrame active="app">
     <main className="section-wrap page-section utility-page app-page">
-      <div className="page-heading"><div><ComicTitle>App <i>settings.</i></ComicTitle><p className="app-version-line">Your device, your call. <b>v23.9.11</b></p>{notice && <p role="status">{notice}</p>}</div></div>
+      <div className="page-heading"><div><ComicTitle>App <i>settings.</i></ComicTitle><p className="app-version-line">Your device, your call. <b>v23.9.12</b></p>{notice && <p role="status">{notice}</p>}</div></div>
       {!standalone && <section className="app-install-note comic-panel paper-panel"><ComicTitle as="h2">Install it first.</ComicTitle><p>Fullscreen, notifications and pinned live scores need the installed app.{ios ? " On iPhone: Share → Add to Home Screen." : ""}</p><a className="comic-button primary" href={sitePath("/")}>Back home <span aria-hidden="true">↗</span></a></section>}
       <section className="app-settings-grid">
         <article className="comic-panel paper-panel settings-card"><ComicTitle as="h2">Status bar + scrollbar</ComicTitle><p>GLC colours up top, custom scrollbar.</p><Toggle label="Plain status bar & scrollbar" checked={settings.disableThemedChrome} onChange={(v) => update("disableThemedChrome", v)} disabled={ios} subtext={ios ? "Not on iOS." : "Both switch off together."} /></article>

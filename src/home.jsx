@@ -14,6 +14,7 @@ export default function HomePage() {
   const [lineIndex, setLineIndex] = useState(0);
   const [installPrompt, setInstallPrompt] = useState(null);
   const [installed, setInstalled] = useState(() => isStandalonePWA());
+  const [justInstalled, setJustInstalled] = useState(false);
   const [installHint, setInstallHint] = useState("");
   const line = LANDING_LINES[lineIndex];
 
@@ -29,7 +30,7 @@ export default function HomePage() {
   useEffect(() => {
     if (!isAndroid() || isStandalonePWA()) return undefined;
     const onPrompt = (event) => { event.preventDefault(); setInstallPrompt(event); };
-    const onInstalled = () => { setInstalled(true); setInstallPrompt(null); };
+    const onInstalled = () => { setInstalled(true); setJustInstalled(true); setInstallPrompt(null); setInstallHint(""); };
     window.addEventListener("beforeinstallprompt", onPrompt);
     window.addEventListener("appinstalled", onInstalled);
     return () => { window.removeEventListener("beforeinstallprompt", onPrompt); window.removeEventListener("appinstalled", onInstalled); };
@@ -53,9 +54,11 @@ export default function HomePage() {
           <h1 className="landing-title"><span>GALA</span><span>LUXURIA CUP</span><strong>2027</strong></h1>
           <p className={`landing-subtitle landing-carousel${line.hot ? " landing-carousel-hot" : ""}`} key={line.text}>{line.text}</p>
         </div>
-        <a className="comic-button enter-website landing-enter" href={sitePath("/glc27")}>Enter GLC27 <span aria-hidden="true">↗</span></a>
-        {!installed && (isAndroid() || isIOS()) && <button type="button" className="comic-button landing-install" onClick={install}>Install app <span aria-hidden="true">↗</span></button>}
-        {installHint && <p className="landing-install-hint" role="status">{installHint}</p>}
+        <div className="landing-actions">
+          <a className="comic-button enter-website landing-enter" href={sitePath("/glc27")}>Enter GLC27 <span aria-hidden="true">↗</span></a>
+          {(isAndroid() || isIOS()) && (!installed || justInstalled) && <button type="button" className="comic-button landing-install" onClick={install} disabled={justInstalled}>{justInstalled ? "Installed ✓" : <>Install app <span aria-hidden="true">↗</span></>}</button>}
+          <p className="landing-install-hint" role="status" aria-hidden={!installHint}>{installHint || "\u00A0"}</p>
+        </div>
       </section>
     </main>
   </SiteFrame>;
