@@ -1,4 +1,4 @@
-const CACHE = "glc27-v23.9.8-scorer-v1";
+const CACHE = "glc27-v23.9.9-combo-v1";
 const BASE = new URL("./", self.registration.scope).pathname;
 const NAVIGATION_TIMEOUT_MS = 3500;
 const LOCAL_PAGES = [
