@@ -1,3 +1,9 @@
+# v23.9.7 — Scorer and hidden pages readable in both modes
+
+- Dark/light contrast fixed across scorer, viewer, app, programme, admin and settings pages: buttons, modals, scorecards, chips and inputs that were pale-on-cream or dark-on-dark now read properly.
+- Focus rings, checkboxes and placeholders visible in light mode again.
+- Scorer phone layout: player cards stack, wide/no-ball keys are tappable.
+
 # v23.9.6 — Slimmer phone nav, calmer form
 
 - Top bar is one slim row on phones now.
