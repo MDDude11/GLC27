@@ -34,12 +34,17 @@ export default function GLC27Page() {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState("");
+  const [openRecordId, setOpenRecordId] = useState("");
   const [status, setStatus] = useState("");
   const [loadError, setLoadError] = useState("");
 
   const total = useMemo(() => calculateEvaluationTotal(form.scores), [form.scores]);
   const rankedRecords = useMemo(() => sortEvaluations(records), [records]);
   const average = useMemo(() => rankedRecords.length ? rankedRecords.reduce((sum, item) => sum + item.total, 0) / rankedRecords.length : 0, [rankedRecords]);
+
+  useEffect(() => {
+    if (openRecordId && !rankedRecords.some((record) => record.id === openRecordId)) setOpenRecordId("");
+  }, [openRecordId, rankedRecords]);
 
   useEffect(() => {
     let active = true;
@@ -148,6 +153,7 @@ export default function GLC27Page() {
       const nextRecords = records.filter((item) => item.id !== record.id);
       writeLocalEvaluations(nextRecords);
       setRecords(nextRecords);
+      if (openRecordId === record.id) setOpenRecordId("");
       setStatus(`Deleted ${record.player}'s score.`);
     } catch (error) {
       console.error("Could not delete GLC27 evaluation locally.", error);
@@ -230,12 +236,33 @@ export default function GLC27Page() {
           {loading && <div className="empty-state">Loading scores…</div>}
           {loadError && <div className="admin-status" role="alert">{loadError}</div>}
           {!loading && !rankedRecords.length && <div className="empty-state">No scores yet. First one sets the bar.</div>}
-          {!!rankedRecords.length && <div className="evaluation-record-list">{rankedRecords.map((record, index) => <article className="evaluation-record" key={record.id || `${record.player}-${record.date}-${index}`}>
-            <span className="evaluation-rank">{String(index + 1).padStart(2, "0")}</span>
-            <div className="evaluation-record-player"><b>{record.player}</b><small>{record.date || "No date"}{record.context ? ` · ${record.context}` : ""} · by {record.evaluator || "—"}</small></div>
-            <strong className="evaluation-record-score">{record.total}<small>/{EVALUATION_MAX}</small></strong>
-            <button type="button" className="small-control delete-evaluation-button" onClick={() => remove(record)} disabled={!!deletingId} aria-label={`Delete ${record.player}'s score`}>{deletingId === record.id ? "Deleting…" : "Delete ×"}</button>
-          </article>)}</div>}
+          {!!rankedRecords.length && <div className="evaluation-record-list">{rankedRecords.map((record, index) => {
+            const isOpen = openRecordId === record.id;
+            const detailsId = `evaluation-details-${index}`;
+            return <article className={`evaluation-record${isOpen ? " is-open" : ""}`} key={record.id || `${record.player}-${record.date}-${index}`}>
+            <div className="evaluation-record-head">
+              <button type="button" className="evaluation-record-toggle" onClick={() => setOpenRecordId(isOpen ? "" : record.id)} aria-expanded={isOpen} aria-controls={detailsId} aria-label={`${isOpen ? "Hide" : "Show"} ${record.player}'s category scores`}>
+                <span className="evaluation-rank">{String(index + 1).padStart(2, "0")}</span>
+                <span className="evaluation-record-player"><b>{record.player}</b><small>{record.date || "No date"}{record.context ? ` · ${record.context}` : ""} · by {record.evaluator || "—"}</small></span>
+                <strong className="evaluation-record-score">{record.total}<small>/{EVALUATION_MAX}</small></strong>
+                <span className="evaluation-record-details-label">Details <span className="evaluation-record-chevron" aria-hidden="true">▾</span></span>
+              </button>
+              <button type="button" className="small-control delete-evaluation-button" onClick={() => remove(record)} disabled={!!deletingId} aria-label={`Delete ${record.player}'s score`}>{deletingId === record.id ? "Deleting…" : "Delete ×"}</button>
+            </div>
+            {isOpen && <div className="evaluation-record-details" id={detailsId}>
+              <p className="evaluation-record-meta">Rank #{index + 1} · <b>{record.total}/{EVALUATION_MAX}</b> · {record.date || "No date"}{record.context ? ` · ${record.context}` : ""} · by {record.evaluator || "—"}</p>
+              <div className="evaluation-detail-list">{EVALUATION_RUBRIC.map((item) => {
+                const score = Number(record.scores?.[item.key]) || 0;
+                return <div className="evaluation-detail-row" key={item.key}>
+                  <div className="evaluation-detail-copy"><b>{item.label}</b><small>{item.description}</small></div>
+                  <strong className="evaluation-detail-score">{score}<small>/{item.max}</small></strong>
+                  <span className="evaluation-detail-bar" role="progressbar" aria-label={`${item.label} score`} aria-valuemin={0} aria-valuemax={item.max} aria-valuenow={score}><span style={{ width: `${item.max ? Math.min(100, Math.max(0, score / item.max * 100)) : 0}%` }} /></span>
+                </div>;
+              })}</div>
+              {record.notes && <p className="evaluation-record-notes"><b>Notes</b>{record.notes}</p>}
+            </div>}
+          </article>;
+          })}</div>}
         </section>
         {status && <p className="evaluation-status" role="status">{status}</p>}
       </>}
