@@ -1,3 +1,11 @@
+# v23.9.6 — Slimmer phone nav, calmer form
+
+- Top bar is one slim row on phones now.
+- Submit button sits at the end of the form instead of following you.
+- Background dots trail after your cursor or finger.
+- Home page height is the same in dark and light mode. Footer removed.
+- Copy Application ID and share registration link buttons, back-to-top.
+
 # v23.9.5 — Status lookup, one form per email, plainer words
 
 - Players can check their status with Application ID + email.
