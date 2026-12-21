@@ -1,3 +1,8 @@
+# v23.9.11 — Status check with Application ID + date of birth
+
+- Check your registration status with your Application ID and the date of birth you registered with. No email, no registration number needed.
+- Keep your Application ID safe after registering, you will need it for the status check.
+
 # v23.9.10 — Full-site check: test matches, fixes everywhere
 
 - Played through test matches end to end: chases, ties, super overs, all-out, last-ball wides, free hits, retired hurt, last batter standing. Fixed the last batter losing strike on odd runs.
