@@ -1,4 +1,4 @@
-const CACHE = "glc27-v23.9.9-combo-v1";
+const CACHE = "glc27-v23.9.10-qa-v1";
 const BASE = new URL("./", self.registration.scope).pathname;
 const NAVIGATION_TIMEOUT_MS = 3500;
 const LOCAL_PAGES = [
@@ -34,7 +34,8 @@ const LOCAL_PAGES = [
   "manifest-teal.webmanifest",
   "assets/pwa-192.png",
   "assets/pwa-512.png",
-  "assets/glc27-favicon.png"
+  "assets/glc27-favicon.png",
+  "assets/glc27-crest-96.png"
 ];
 const RUNTIME_ORIGINS = new Set([
   "https://www.gstatic.com",
@@ -50,6 +51,7 @@ function localRequest(path) {
   return new Request(absolute(path), { cache: "reload" });
 }
 
+const fetchedAssets = new Set();
 async function cacheLocalPageAssets(cache, pageUrl) {
   try {
     const response = await fetch(localRequest(pageUrl));
@@ -71,7 +73,8 @@ async function cacheLocalPageAssets(cache, pageUrl) {
         }
       }
     }
-    await Promise.all([...references].map(async (url) => {
+    await Promise.all([...references].filter((url) => !fetchedAssets.has(url)).map(async (url) => {
+      fetchedAssets.add(url);
       try {
         const asset = await fetch(new Request(url, { cache: "reload" }));
         if (asset.ok) await cache.put(url, asset.clone());
@@ -83,9 +86,7 @@ async function cacheLocalPageAssets(cache, pageUrl) {
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
-    for (const page of LOCAL_PAGES) {
-      await cacheLocalPageAssets(cache, page);
-    }
+    await Promise.all(LOCAL_PAGES.map((page) => cacheLocalPageAssets(cache, page)));
 
     // GitHub Pages uses 404.html for the extensionless SPA routes. Store a
     // successful copy of that app shell under each clean route so those routes
@@ -161,9 +162,9 @@ self.addEventListener("fetch", (event) => {
           void cache.put(request, response.clone());
           return response;
         }
-        return cachedExact || cachedPath || await cache.match(absolute("404.html"));
+        return cachedExact || cachedPath || await cache.match(absolute("404.html")) || new Response("Offline", { status: 503, headers: { "Content-Type": "text/plain" } });
       } catch {
-        return cachedExact || cachedPath || await cache.match(absolute("404.html"));
+        return cachedExact || cachedPath || await cache.match(absolute("404.html")) || new Response("Offline", { status: 503, headers: { "Content-Type": "text/plain" } });
       }
     })());
     return;
