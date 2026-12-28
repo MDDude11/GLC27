@@ -20,7 +20,14 @@ export function createInternalMatchId(existingIds = new Set()) {
   const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
   const digits = "0123456789";
   const mixedAlphabet = `${alphabet}${digits}`;
-  const pick = (source) => source[Math.floor(Math.random() * source.length)];
+  if (!globalThis.crypto?.getRandomValues) throw new Error("Secure random generation is unavailable in this browser.");
+  const randInt = (max) => {
+    const limit = Math.floor(256 / max) * max;
+    const buf = new Uint8Array(1);
+    do { globalThis.crypto.getRandomValues(buf); } while (buf[0] >= limit);
+    return buf[0] % max;
+  };
+  const pick = (source) => source[randInt(source.length)];
 
   const makeSuffix = () => {
     const chars = [
@@ -29,7 +36,7 @@ export function createInternalMatchId(existingIds = new Set()) {
     ];
 
     for (let i = chars.length - 1; i > 0; i -= 1) {
-      const j = Math.floor(Math.random() * (i + 1));
+      const j = randInt(i + 1);
       [chars[i], chars[j]] = [chars[j], chars[i]];
     }
 
@@ -40,7 +47,7 @@ export function createInternalMatchId(existingIds = new Set()) {
   do {
     const head = Array.from(
       { length: 5 },
-      () => mixedAlphabet[Math.floor(Math.random() * mixedAlphabet.length)]
+      () => mixedAlphabet[randInt(mixedAlphabet.length)]
     ).join("");
     id = `${INTERNAL_MATCH_PREFIX}${head}-${makeSuffix()}`;
   } while (existingIds.has(id));

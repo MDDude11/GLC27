@@ -3,7 +3,8 @@ import { MATCHES, MAX_OVERS, MAX_WICKETS, SUPER_OVER_MAX_OVERS, SUPER_OVER_MAX_W
 import { computeInnings, activeBatters, currentBowler, repairLiveForTeams, deliveryLabel, normalizeList } from "./engine.js";
 import { getMatch, resolveMatchFixture } from "./store.js";
 import { subscribeFirebaseMatch } from "./firebase.js";
-import { SiteFrame, ComicTitle, TeamBadge, Commentary, PlayerStats, ScorecardModal, Modal, WicketCount } from "./components.jsx";
+import { SiteFrame, ComicTitle, Modal } from "./components.jsx";
+import { TeamBadge, Commentary, PlayerStats, ScorecardModal, WicketCount } from "./match-components.jsx";
 
 const originFromEvent = (event) => {
   const r = event?.currentTarget?.getBoundingClientRect?.();

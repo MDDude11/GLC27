@@ -358,7 +358,7 @@ function registrationPath(registrationId) {
 }
 
 
-export function normalizeRegistrationEmail(email) { return String(email || "").trim().toLowerCase(); }
+export function normalizeRegistrationEmail(email) { return String(email || "").normalize("NFKC").trim().toLowerCase(); }
 async function sha256HexText(text) {
   const bytes = new TextEncoder().encode(text);
   const digest = await crypto.subtle.digest("SHA-256", bytes);
@@ -383,17 +383,18 @@ export function normalizeDateOfBirth(dob) {
   if (date.getUTCFullYear() !== y || date.getUTCMonth() !== m - 1 || date.getUTCDate() !== d) return "";
   return `${match[1]}-${match[2]}-${match[3]}`;
 }
-// Status index stores only this verifier, never the raw date of birth.
-// DOB alone is low-entropy; it only works combined with the random
-// Application ID, which is the actual secret.
-export async function registrationDobVerifier(applicationId, dob) {
+// v23.9.14: the SHA-256 of applicationId|dob is the status node KEY itself
+// (registrationStatusByKey/<key>); no verifier/DOB hash is stored in the
+// record, so knowing an Application ID alone reveals nothing. DOB alone is
+// low-entropy; it only works combined with the random Application ID.
+export async function registrationStatusKey(applicationId, dob) {
   const id = normalizeApplicationId(applicationId);
   const born = normalizeDateOfBirth(dob);
   if (!id || !born) return "";
   return sha256HexText(`${id}|${born}`);
 }
-function statusRecord({ applicationId, registrationNumber, dobVerifier, status, submittedAt, temporaryPlayerId = "", playerId = "" }) {
-  const out = { applicationId, registrationNumber, dobVerifier, status, submittedAt: Number(submittedAt) || Date.now() };
+function statusRecord({ applicationId, registrationNumber, status, submittedAt, temporaryPlayerId = "", playerId = "" }) {
+  const out = { applicationId, registrationNumber, status, submittedAt: Number(submittedAt) || Date.now() };
   if (temporaryPlayerId) out.temporaryPlayerId = temporaryPlayerId;
   if (playerId) out.playerId = playerId;
   return out;
@@ -404,25 +405,41 @@ export async function lookupRegistrationStatus(identifier, dob) {
   if (!normalizeDateOfBirth(dob)) throw new Error("Enter your date of birth.");
   await prepareRegistrationSecurity();
   const { database, ref, get } = await loadFirebase();
-  const snap = await get(ref(database, `registrationStatus/${applicationId}`));
-  if (!snap.exists()) return null;
-  const value = snap.val();
-  const verifier = await registrationDobVerifier(applicationId, dob);
-  // Wrong DOB (or a record not backfilled yet) reveals nothing.
-  if (!value.dobVerifier || value.dobVerifier !== verifier) return null;
-  return {
-    applicationId: value.applicationId || applicationId,
-    registrationNumber: value.registrationNumber || "",
-    status: value.status || "pending",
-    submittedAt: value.submittedAt || null,
-    temporaryPlayerId: value.temporaryPlayerId || "",
-    playerId: value.playerId || ""
-  };
+  const key = await registrationStatusKey(applicationId, dob);
+  const snap = await get(ref(database, `registrationStatusByKey/${key}`));
+  if (snap.exists()) {
+    const value = snap.val();
+    if ((value.applicationId || applicationId) !== applicationId) return null;
+    return {
+      applicationId,
+      registrationNumber: value.registrationNumber || "",
+      status: value.status || "pending",
+      submittedAt: value.submittedAt || null,
+      temporaryPlayerId: value.temporaryPlayerId || "",
+      playerId: value.playerId || ""
+    };
+  }
+  // Transitional fallback (pre-23.9.14 records not yet backfilled): legacy
+  // node is removed by final rules, so a permission error here is a no-match.
+  try {
+    const legacy = await get(ref(database, `registrationStatus/${applicationId}`));
+    if (!legacy.exists()) return null;
+    const value = legacy.val();
+    if (!value.dobVerifier || value.dobVerifier !== key) return null;
+    return {
+      applicationId: value.applicationId || applicationId,
+      registrationNumber: value.registrationNumber || "",
+      status: value.status || "pending",
+      submittedAt: value.submittedAt || null,
+      temporaryPlayerId: value.temporaryPlayerId || "",
+      playerId: value.playerId || ""
+    };
+  } catch { return null; }
 }
-// Admin-only backfill/repair: writes the DOB verifier (and any stale status
-// fields) for records missing it, e.g. registrations from before v23.9.11.
-// Reads each index child first and only writes real differences, so opening
-// the dashboard does not rewrite everything. Legacy registrationStatusLookup
+// Admin-only backfill/repair (v23.9.14 migration): writes the re-keyed
+// registrationStatusByKey/<sha256(appId|dob)> record (no verifier stored)
+// and deletes the legacy registrationStatus/<appId> entry for that record.
+// Only real differences are written. Legacy registrationStatusLookup
 // entries are left untouched; nothing writes that node any more.
 export async function syncRegistrationIndexes(records) {
   const { auth } = await loadFirebaseAuth();
@@ -435,15 +452,20 @@ export async function syncRegistrationIndexes(records) {
     const applicationId = normalizeApplicationId(r.applicationId)
       || `GLC27-APP-${String(r.id).split("-").filter(Boolean).at(-1)}`;
     const email = r.playerEmail || r.answers?.email || "";
-    const dobVerifier = await registrationDobVerifier(applicationId, r.answers?.dob || "");
-    if (!dobVerifier || !r.registrationNumber) continue;
-    const wanted = statusRecord({ applicationId, registrationNumber: r.registrationNumber, dobVerifier, status: r.status || "pending", submittedAt: r.submittedAt, temporaryPlayerId: r.temporaryPlayerId || "", playerId: r.playerId || "" });
-    const currentSnap = await get(ref(database, `registrationStatus/${applicationId}`));
+    const statusKey = await registrationStatusKey(applicationId, r.answers?.dob || "");
+    if (!statusKey || !r.registrationNumber) continue;
+    const wanted = statusRecord({ applicationId, registrationNumber: r.registrationNumber, status: r.status || "pending", submittedAt: r.submittedAt, temporaryPlayerId: r.temporaryPlayerId || "", playerId: r.playerId || "" });
+    const currentSnap = await get(ref(database, `registrationStatusByKey/${statusKey}`));
     const current = currentSnap.exists() ? currentSnap.val() : null;
     const statusStale = !current
       || Object.keys(wanted).some((key) => current[key] !== wanted[key])
       || Object.keys(current).some((key) => !(key in wanted));
-    if (statusStale) updates[`registrationStatus/${applicationId}`] = wanted;
+    if (statusStale) updates[`registrationStatusByKey/${statusKey}`] = wanted;
+    // Remove the legacy publicly-readable entry once the re-keyed one exists.
+    try {
+      const legacySnap = await get(ref(database, `registrationStatus/${applicationId}`));
+      if (legacySnap.exists()) updates[`registrationStatus/${applicationId}`] = null;
+    } catch { /* final rules already deny legacy reads; nothing to clean */ }
     if (email) {
       const hash = await registrationEmailHash(email);
       const indexSnap = await get(ref(database, `registrationEmailIndex/${hash}`));
@@ -464,8 +486,8 @@ export async function submitFirebaseRegistration(record) {
   await prepareRegistrationSecurity();
   const email = record.playerEmail || record.answers?.email || "";
   const emailHash = await registrationEmailHash(email);
-  const dobVerifier = await registrationDobVerifier(record.applicationId, record.answers?.dob || "");
-  if (!dobVerifier) throw new Error("A valid date of birth is required.");
+  const statusKey = await registrationStatusKey(record.applicationId, record.answers?.dob || "");
+  if (!statusKey) throw new Error("A valid date of birth is required.");
   const { database, ref, update } = await loadFirebase();
   const { pdfBase64, ...metadata } = record;
   const pdfRecord = {
@@ -484,7 +506,7 @@ export async function submitFirebaseRegistration(record) {
     [registrationPath(record.id)]: metadata,
     [`registrationPdfs/${record.id}`]: pdfRecord,
     [`registrationNumberIndex/${record.registrationNumber}`]: record.id,
-    [`registrationStatus/${record.applicationId}`]: statusRecord({ applicationId: record.applicationId, registrationNumber: record.registrationNumber, dobVerifier, status: "pending", submittedAt: record.submittedAt }),
+    [`registrationStatusByKey/${statusKey}`]: statusRecord({ applicationId: record.applicationId, registrationNumber: record.registrationNumber, status: "pending", submittedAt: record.submittedAt }),
     [`registrationEmailIndex/${emailHash}`]: record.applicationId
   });
   } catch (submitError) {
@@ -556,8 +578,8 @@ function createPlayerId(applicationId) { return `GLC27-PLY-${applicationSuffix(a
 function createTemporaryPlayerId(applicationId) { return `GLC27-TMP-${applicationSuffix(applicationId)}`; }
 
 function createAuditEventId() {
-  const random = globalThis.crypto?.randomUUID?.().replace(/-/g, "").slice(0, 8).toUpperCase()
-    || Math.random().toString(36).slice(2, 10).toUpperCase();
+  if (!globalThis.crypto?.getRandomValues) throw new Error("Secure random generation is unavailable in this browser.");
+  const random = [...globalThis.crypto.getRandomValues(new Uint8Array(4))].map((b) => b.toString(16).padStart(2, "0")).join("").toUpperCase();
   return `${Date.now()}-${random}`;
 }
 
@@ -628,14 +650,10 @@ export async function updateFirebaseRegistrationReview(registrationId, { status,
   }
   const reviewEmail = current.playerEmail || current.answers?.email || "";
   if (current.registrationNumber) {
-    let dobVerifier = await registrationDobVerifier(applicationId, current.answers?.dob || "");
-    if (!dobVerifier) {
-      // No DOB on the record: keep whatever verifier the index already has.
-      const statusSnap = await get(ref(database, `registrationStatus/${applicationId}`));
-      dobVerifier = statusSnap.exists() ? (statusSnap.val()?.dobVerifier || "") : "";
-    }
-    if (dobVerifier) {
-      updates[`registrationStatus/${applicationId}`] = statusRecord({ applicationId, registrationNumber: current.registrationNumber, dobVerifier, status, submittedAt: current.submittedAt, temporaryPlayerId: temporaryPlayerId || current.temporaryPlayerId || "", playerId: playerId || current.playerId || "" });
+    const statusKey = await registrationStatusKey(applicationId, current.answers?.dob || "");
+    if (statusKey) {
+      updates[`registrationStatusByKey/${statusKey}`] = statusRecord({ applicationId, registrationNumber: current.registrationNumber, status, submittedAt: current.submittedAt, temporaryPlayerId: temporaryPlayerId || current.temporaryPlayerId || "", playerId: playerId || current.playerId || "" });
+      updates[`registrationStatus/${applicationId}`] = null;
     }
     if (reviewEmail) {
       const hash = await registrationEmailHash(reviewEmail);

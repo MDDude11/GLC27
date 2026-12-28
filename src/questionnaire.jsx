@@ -411,8 +411,8 @@ export default function QuestionnairePage() {
         return;
       }
 
-      const randomPart = globalThis.crypto?.randomUUID?.().replace(/-/g, "").slice(0, 10).toUpperCase()
-        || Math.random().toString(36).slice(2, 12).toUpperCase();
+      if (!globalThis.crypto?.getRandomValues) throw new Error("Secure random generation is unavailable in this browser. Please use a current browser to register.");
+      const randomPart = [...globalThis.crypto.getRandomValues(new Uint8Array(5))].map((b) => b.toString(16).padStart(2, "0")).join("").toUpperCase();
       const id = `GLC27-${TOURNAMENT_YEAR}-${Date.now().toString(36).toUpperCase()}-${randomPart}`;
       const applicationId = `GLC27-APP-${randomPart}`;
       const nameParts = String(answers.name || "").trim().split(/\s+/).filter(Boolean);

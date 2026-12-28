@@ -17,17 +17,8 @@ import { clone, computeInnings, describeResult, repairLiveForTeams, nextEnds, de
 import { signInAdmin, observeAdminAuth } from "./firebase.js";
 import { startAdminSession, endAdminSession } from "./admin.js";
 import { getMatch, patchMatch, commitMatchUpdate, useLiveMatchState, resolveMatchFixture } from "./store.js";
-import {
-  SiteFrame,
-  ComicTitle,
-  TeamBadge,
-  Commentary,
-  Scorecard,
-  PlayerStats,
-  ScorecardModal,
-  Modal,
-  WicketCount
-} from "./components.jsx";
+import { SiteFrame, ComicTitle, Modal } from "./components.jsx";
+import { TeamBadge, Commentary, Scorecard, PlayerStats, ScorecardModal, WicketCount } from "./match-components.jsx";
 
 const deliveryList = (value = []) => {
   if (Array.isArray(value)) return value.filter(Boolean);

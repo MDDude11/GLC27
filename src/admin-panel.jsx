@@ -5,6 +5,13 @@ import { createInternalMatch, deleteInternalMatch, listInternalMatches } from ".
 import { observeAdminAuth, signInAdmin, signOutAdmin, writeFirebaseNotification } from "./firebase.js";
 import { matchPath, scorerPath } from "./data.js";
 import RegistrationAdmin from "./registration-admin.jsx";
+const safeAdminError = (error, fallback) => {
+  const code = String(error?.code || "").replace(/^auth\//, "").replace(/[^a-z0-9-]/gi, "");
+  if (/permission/i.test(String(error?.code || error?.message || ""))) return `${fallback} Firebase denied the write (permission-denied). Check you are signed in as the organiser.`;
+  if (/network|offline|unavailable/i.test(String(error?.code || error?.message || ""))) return `${fallback} Network problem (${code || "unavailable"}). Check connection and retry.`;
+  return code ? `${fallback} (${code})` : fallback;
+};
+
 
 
 const accents = ["#ff675d", "#76caff", "#efff3f", "#c39aff", "#ffb160", "#74d79a"];
@@ -120,7 +127,7 @@ export default function AdminPanel() {
       setStatus(`Created ${match.label}.`);
     } catch (error) {
       console.error(error);
-      setStatus("The match could not be created. Please try again.");
+      setStatus(safeAdminError(error, "The match could not be created."));
     } finally { setBusy(false); }
   };
 
@@ -139,7 +146,7 @@ export default function AdminPanel() {
       setStatus(`Deleted ${match.label}.`);
     } catch (error) {
       console.error(error);
-      setStatus("The match could not be deleted. Please try again.");
+      setStatus(safeAdminError(error, "The match could not be deleted."));
     } finally {
       setDeletingId("");
     }
@@ -158,7 +165,7 @@ export default function AdminPanel() {
       setStatus("Notification published for subscribed GLC27 devices.");
     } catch (error) {
       console.error(error);
-      setStatus("The notification could not be sent. Please try again.");
+      setStatus(safeAdminError(error, "The notification could not be sent."));
     } finally { setPushBusy(false); }
   };
 

@@ -52,4 +52,4 @@ switch (relativePath) {
   default:
     element = <NotFound />;
 }
-root.render(<Suspense fallback={null}>{element}</Suspense>);
+root.render(<Suspense fallback={<div className="route-shell" aria-busy="true" />}>{element}</Suspense>);

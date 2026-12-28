@@ -10,7 +10,60 @@ const LANDING_LINES = [
   { text: "STEAMING FURY", duration: 10000, hot: true }
 ];
 
+const INTRO_KEY = "glc27-intro-played";
+const INTRO_STRIPES = ["#efff3f", "#438cc5", "#ff211b", "#24945b", "#d7c2ff", "#ffc6a5", "#ffd16a"];
+
+function shouldPlayIntro() {
+  try {
+    if (window.sessionStorage.getItem(INTRO_KEY)) return false;
+    const s = loadSettings();
+    if (s.reduceMotion || s.makeAppFaster) return false;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
+    window.sessionStorage.setItem(INTRO_KEY, "1");
+    return true;
+  } catch { return false; }
+}
+
+function TrophyCup() {
+  return <svg className="glc-intro-cup-svg" viewBox="0 0 220 240" role="img" aria-label="GLC trophy cup">
+    <defs>
+      <linearGradient id="glc-cup-gold" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stopColor="#ffe98a" /><stop offset=".45" stopColor="#ffd16a" />
+        <stop offset=".75" stopColor="#d69a24" /><stop offset="1" stopColor="#a96f0d" />
+      </linearGradient>
+      <clipPath id="glc-cup-clip"><path d="M55 28 h110 c0 52 -20 88 -55 88 c-35 0 -55 -36 -55 -88 z" /></clipPath>
+    </defs>
+    <path d="M58 42 C22 42 14 78 34 98 C46 110 62 112 72 104 L66 82 C54 88 42 82 42 66 C42 54 48 48 58 48 z" fill="url(#glc-cup-gold)" stroke="#0a0907" strokeWidth="6" strokeLinejoin="round" />
+    <path d="M162 42 C198 42 206 78 186 98 C174 110 158 112 148 104 L154 82 C166 88 178 82 178 66 C178 54 172 48 162 48 z" fill="url(#glc-cup-gold)" stroke="#0a0907" strokeWidth="6" strokeLinejoin="round" />
+    <path d="M55 28 h110 c0 52 -20 88 -55 88 c-35 0 -55 -36 -55 -88 z" fill="url(#glc-cup-gold)" stroke="#0a0907" strokeWidth="6" strokeLinejoin="round" />
+    <g clipPath="url(#glc-cup-clip)"><rect className="glc-intro-shine" x="-70" y="10" width="42" height="130" fill="#ffffff" opacity=".55" transform="skewX(-18)" /></g>
+    <ellipse cx="110" cy="28" rx="55" ry="9" fill="#ffe98a" stroke="#0a0907" strokeWidth="6" />
+    <text x="110" y="86" textAnchor="middle" fontFamily="Bangers, sans-serif" fontSize="44" letterSpacing="2" fill="#17140f">GLC</text>
+    <path d="M98 116 h24 l5 34 h-34 z" fill="url(#glc-cup-gold)" stroke="#0a0907" strokeWidth="6" strokeLinejoin="round" />
+    <rect x="72" y="150" width="76" height="18" rx="3" fill="url(#glc-cup-gold)" stroke="#0a0907" strokeWidth="6" />
+    <rect x="60" y="168" width="100" height="26" rx="3" fill="#17140f" stroke="#0a0907" strokeWidth="6" />
+    <text x="110" y="188" textAnchor="middle" fontFamily="Bangers, sans-serif" fontSize="19" letterSpacing="3" fill="#efff3f">2027</text>
+    <path d="M178 18 l4 11 11 4 -11 4 -4 11 -4 -11 -11 -4 11 -4 z" fill="#fff8ec" stroke="#0a0907" strokeWidth="3" strokeLinejoin="round" />
+    <path d="M34 130 l3 8 8 3 -8 3 -3 8 -3 -8 -8 -3 8 -3 z" fill="#fff8ec" stroke="#0a0907" strokeWidth="3" strokeLinejoin="round" />
+  </svg>;
+}
+
+function GlcIntro({ onDone }) {
+  useEffect(() => {
+    const timer = window.setTimeout(onDone, 2300);
+    const skip = () => onDone();
+    window.addEventListener("pointerdown", skip);
+    window.addEventListener("keydown", skip);
+    return () => { window.clearTimeout(timer); window.removeEventListener("pointerdown", skip); window.removeEventListener("keydown", skip); };
+  }, [onDone]);
+  return <div className="glc-intro" aria-hidden="true">
+    <div className="glc-intro-cup"><TrophyCup /></div>
+    <div className="glc-intro-stripes">{INTRO_STRIPES.map((c, i) => <span key={c} style={{ background: c, animationDelay: `${0.95 + i * 0.045}s, ${1.5 + i * 0.045}s` }} />)}</div>
+  </div>;
+}
+
 export default function HomePage() {
+  const [intro, setIntro] = useState(shouldPlayIntro);
   const [lineIndex, setLineIndex] = useState(0);
   const [installPrompt, setInstallPrompt] = useState(null);
   const [installed, setInstalled] = useState(() => isStandalonePWA());
@@ -47,7 +100,8 @@ export default function HomePage() {
   };
 
   return <SiteFrame active="home">
-    <main className="landing-page">
+    {intro && <GlcIntro onDone={() => setIntro(false)} />}
+    <main className={`landing-page${intro ? " glc-intro-enter" : ""}`}>
       <section className="landing-hero section-wrap">
         <div className="landing-copy">
           <span className="landing-kicker">The Host presents</span>
