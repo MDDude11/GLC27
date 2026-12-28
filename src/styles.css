@@ -4767,3 +4767,44 @@ html[data-theme="light"] .evaluation-detail-bar > span { background:var(--ink); 
 .glc-intro-enter .landing-actions { animation-delay:1.74s; }
 @keyframes glc-enter { from { opacity:0; transform:scale(.94) translateY(26px); } to { opacity:1; transform:scale(1) translateY(0); } }
 @media (prefers-reduced-motion:reduce) { .glc-intro { display:none; } .glc-intro-enter .landing-copy, .glc-intro-enter .landing-actions { animation:none; } }
+
+/* v23.9.15 — Admin registration dashboard, phone-first.
+   Nested panels were eating ~90px of a phone screen, leaving a thin column.
+   On phones the dashboard goes near full-bleed and everything stacks. */
+@media (max-width:700px) {
+  .settings-admin-access[open] { padding:8px; box-shadow:3px 4px 0 var(--line); }
+  .registration-dashboard { padding:12px 10px; box-shadow:4px 5px 0 var(--line); font-size:14px; }
+  .registration-dashboard-header { gap:10px; padding-bottom:12px; }
+  .registration-dashboard-header p { font-size:13px; line-height:1.5; }
+  .registration-header-actions { flex-wrap:wrap; gap:8px; }
+  .registration-header-actions .registration-button { flex:1 1 auto; }
+  .registration-dashboard-tabs { flex-wrap:wrap; overflow-x:visible; gap:6px; padding:10px 0; }
+  .registration-dashboard-tabs button { flex:1 1 30%; justify-content:center; padding:10px 6px; font-size:13px; min-height:44px; }
+  .registration-metric-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:12px 0; }
+  .registration-metric { padding:12px; }
+  .registration-metric strong { font-size:32px; }
+  .registration-overview-panel { padding:12px; }
+  .registration-filter-bar { grid-template-columns:1fr 1fr; gap:8px; padding:10px; }
+  .registration-filter-bar label:first-child { grid-column:1 / -1; }
+  .registration-app-card details > summary { flex-wrap:wrap; gap:8px; padding:12px; }
+  .registration-app-main { flex:1 1 100%; }
+  .registration-app-summary-side { justify-items:start; }
+  .registration-app-detail { padding:0 12px 12px; }
+  .registration-id-grid { grid-template-columns:1fr; }
+  .registration-facts-grid { grid-template-columns:1fr; }
+  .registration-action-row, .registration-quick-actions { display:grid; grid-template-columns:1fr 1fr; width:100%; }
+  .registration-action-row .registration-button, .registration-quick-actions .registration-button { width:100%; min-height:48px; }
+  .registration-review-panel { padding:12px; }
+  .registration-review-grid { grid-template-columns:1fr; }
+  .registration-table-wrap { overflow-x:visible; border:0; }
+  .registration-table { min-width:0; }
+  .registration-table thead { display:none; }
+  .registration-table, .registration-table tbody, .registration-table tr, .registration-table td { display:block; width:100%; }
+  .registration-table tr { margin-bottom:10px; border:2px solid var(--line-soft); padding:6px 0; }
+  .registration-table td { border-top:0; padding:7px 12px; }
+  .registration-pdf-item { flex-wrap:wrap; padding:12px; }
+  .registration-pdf-item .registration-action-row { grid-template-columns:1fr 1fr; }
+  .registration-pagination { flex-direction:column; align-items:stretch; gap:8px; }
+  .registration-pagination > div { justify-content:space-between; }
+  .registration-pagination button { min-height:44px; flex:1; }
+}
