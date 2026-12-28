@@ -297,6 +297,35 @@
         ".write": "(auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true) || (!data.exists() && newData.exists() && $registrationNumber.matches(/^GLC[A-Z]{2}[0-9]{4}27-[A-Z]{2}-[0-9]{3}$/) && newData.isString() && newData.val().matches(/^GLC27-APP-[A-Z0-9]{8,20}$/))",
         ".validate": "newData.isString() && newData.val().matches(/^GLC27-APP-[A-Z0-9]{8,20}$/)"
       }
+    },
+    "registrationStatusByKey": {
+      ".write": "auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true",
+      "$statusKey": {
+        ".read": "(auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true) || $statusKey.matches(/^[a-f0-9]{64}$/)",
+        ".write": "(auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true) || (!data.exists() && newData.exists() && $statusKey.matches(/^[a-f0-9]{64}$/) && newData.child('status').val() == 'pending' && !newData.hasChild('playerId') && !newData.hasChild('temporaryPlayerId'))",
+        ".validate": "newData.hasChildren(['applicationId','registrationNumber','status','submittedAt'])",
+        "applicationId": {
+          ".validate": "newData.isString() && newData.val().matches(/^GLC27-APP-[A-Z0-9]{8,20}$/)"
+        },
+        "registrationNumber": {
+          ".validate": "newData.isString() && newData.val().matches(/^GLC[A-Z]{2}[0-9]{4}27-[A-Z]{2}-[0-9]{3}$/)"
+        },
+        "status": {
+          ".validate": "newData.isString() && newData.val().matches(/^(pending|approved|accepted|rejected|changes_requested)$/)"
+        },
+        "submittedAt": {
+          ".validate": "newData.isNumber() && newData.val() > 0"
+        },
+        "temporaryPlayerId": {
+          ".validate": "newData.isString() && newData.val().matches(/^GLC27-TMP-[A-Z0-9]{8,20}$/)"
+        },
+        "playerId": {
+          ".validate": "newData.isString() && newData.val().matches(/^GLC27-PLY-[A-Z0-9]{8,20}$/)"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
     }
   }
 }

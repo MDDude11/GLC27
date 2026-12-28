@@ -248,19 +248,36 @@
       }
     },
     "registrationStatus": {
+      ".read": "auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true",
+      ".write": "auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true"
+    },
+    "registrationEmailIndex": {
       ".write": "auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true",
-      "$applicationId": {
-        ".read": true,
-        ".write": "(auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true) || (!data.exists() && newData.exists() && newData.child('applicationId').val() == $applicationId && newData.child('status').val() == 'pending' && !newData.hasChild('playerId') && !newData.hasChild('temporaryPlayerId'))",
-        ".validate": "newData.hasChildren(['applicationId','registrationNumber','dobVerifier','status','submittedAt']) && newData.child('applicationId').val() == $applicationId",
+      "$emailHash": {
+        ".write": "(auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true) || (!data.exists() && newData.exists() && $emailHash.matches(/^[a-f0-9]{64}$/) && newData.isString() && newData.val().matches(/^GLC27-APP-[A-Z0-9]{8,20}$/))",
+        ".validate": "newData.isString() && newData.val().matches(/^GLC27-APP-[A-Z0-9]{8,20}$/)"
+      },
+      ".read": "auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true"
+    },
+    "registrationStatusLookup": {
+      ".write": "auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true",
+      "$registrationNumber": {
+        ".write": "auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true",
+        ".validate": "newData.isString() && newData.val().matches(/^GLC27-APP-[A-Z0-9]{8,20}$/)"
+      },
+      ".read": "auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true"
+    },
+    "registrationStatusByKey": {
+      ".write": "auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true",
+      "$statusKey": {
+        ".read": "(auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true) || $statusKey.matches(/^[a-f0-9]{64}$/)",
+        ".write": "(auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true) || (!data.exists() && newData.exists() && $statusKey.matches(/^[a-f0-9]{64}$/) && newData.child('status').val() == 'pending' && !newData.hasChild('playerId') && !newData.hasChild('temporaryPlayerId'))",
+        ".validate": "newData.hasChildren(['applicationId','registrationNumber','status','submittedAt'])",
         "applicationId": {
           ".validate": "newData.isString() && newData.val().matches(/^GLC27-APP-[A-Z0-9]{8,20}$/)"
         },
         "registrationNumber": {
           ".validate": "newData.isString() && newData.val().matches(/^GLC[A-Z]{2}[0-9]{4}27-[A-Z]{2}-[0-9]{3}$/)"
-        },
-        "dobVerifier": {
-          ".validate": "newData.isString() && newData.val().matches(/^[a-f0-9]{64}$/)"
         },
         "status": {
           ".validate": "newData.isString() && newData.val().matches(/^(pending|approved|accepted|rejected|changes_requested)$/)"
@@ -278,22 +295,6 @@
           ".validate": false
         }
       }
-    },
-    "registrationEmailIndex": {
-      ".write": "auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true",
-      "$emailHash": {
-        ".write": "(auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true) || (!data.exists() && newData.exists() && $emailHash.matches(/^[a-f0-9]{64}$/) && newData.isString() && newData.val().matches(/^GLC27-APP-[A-Z0-9]{8,20}$/))",
-        ".validate": "newData.isString() && newData.val().matches(/^GLC27-APP-[A-Z0-9]{8,20}$/)"
-      },
-      ".read": "auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true"
-    },
-    "registrationStatusLookup": {
-      ".write": "auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true",
-      "$registrationNumber": {
-        ".write": "auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true",
-        ".validate": "newData.isString() && newData.val().matches(/^GLC27-APP-[A-Z0-9]{8,20}$/)"
-      },
-      ".read": "auth != null && auth.token.email == 'manaansh2@gmail.com' && auth.token.email_verified == true"
     }
   }
 }

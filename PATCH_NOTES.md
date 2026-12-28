@@ -1,3 +1,10 @@
+# v23.9.14 — Playbook polish, privacy and speed (local build, not deployed)
+
+- Registration status check is re-keyed: knowing an Application ID alone no longer reveals status or any date-of-birth hash. Same Application ID + date of birth check for players.
+- Faster first load: scorer/engine code no longer ships to home, about and registration pages; fonts load without blocking; offline precache trimmed to shell, hub and registration.
+- Polish without theme/structure change: buttons stay one line, small labels raised to a readable floor, numbers stop jittering, cobalt/scarlet button contrast fixed, registration page gets its own share preview.
+- Security hardening: crypto-only IDs, Unicode-normalised email duplicate guard, specific admin error messages.
+
 # v23.9.13 — Player score breakdowns
 
 - Tap a player in The table to see every category score, with bars, plus notes. Tap again to close.
