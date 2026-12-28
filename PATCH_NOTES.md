@@ -1,4 +1,8 @@
-# v23.9.14 — Playbook polish, privacy and speed (local build, not deployed)
+# v23.9.15 — Admin registration dashboard phone layout
+
+- Registration check page on phones: near full-bleed dashboard, wrapping tabs, 2-up metrics, stacked cards/facts, full-width action buttons, tables become cards. No theme/structure change.
+
+# v23.9.14 — Playbook polish, privacy and speed (deployed 28 Dec 2026)
 
 - Registration status check is re-keyed: knowing an Application ID alone no longer reveals status or any date-of-birth hash. Same Application ID + date of birth check for players.
 - Faster first load: scorer/engine code no longer ships to home, about and registration pages; fonts load without blocking; offline precache trimmed to shell, hub and registration.
