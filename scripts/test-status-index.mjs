@@ -2,32 +2,32 @@ import fs from "node:fs";
 import crypto from "node:crypto";
 const assert = (c, m) => { if (!c) throw new Error(m); };
 
-// --- Final rules ---
+// --- Final rules (v23.9.14 re-keyed status node) ---
 const rules = JSON.parse(fs.readFileSync("database.rules.json", "utf8")).rules;
 assert(!rules.registrations[".read"] || String(rules.registrations[".read"]).includes("manaansh2"), "registrations must stay admin-read");
-assert(!rules.registrationStatus[".read"], "registrationStatus must not be list-readable");
-assert(rules.registrationStatus.$applicationId[".read"] === true, "status per-child read");
-const statusChild = rules.registrationStatus.$applicationId;
-assert(statusChild[".validate"].includes("'dobVerifier'"), "final rules require dobVerifier");
-assert(statusChild.dobVerifier[".validate"].includes("[a-f0-9]{64}"), "dobVerifier must be 64 hex");
-assert(!statusChild.emailHash, "final rules drop emailHash from status index");
+assert(String(rules.registrationStatus[".read"]).includes("manaansh2"), "legacy registrationStatus admin-read only in final rules");
+assert(String(rules.registrationStatus[".write"]).includes("manaansh2"), "legacy registrationStatus admin-write only in final rules");
+assert(!rules.registrationStatusByKey[".read"], "statusByKey must not be list-readable");
+const statusChild = rules.registrationStatusByKey.$statusKey;
+assert(statusChild[".read"].includes("[a-f0-9]{64}"), "statusByKey child read requires 64-hex key");
+assert(!statusChild[".validate"].includes("dobVerifier"), "no dobVerifier stored in re-keyed record");
+assert(!statusChild.dobVerifier && !statusChild.emailHash, "no verifier/hash fields in status record");
 assert(statusChild.$other[".validate"] === false, "status index rejects unknown fields");
-// Email index: create-only for public, no public read (admin read only).
+assert(statusChild[".write"].includes("!data.exists()"), "statusByKey public create-only");
 assert(String(rules.registrationEmailIndex[".read"]).includes("manaansh2"), "email index read admin-only");
 assert(!rules.registrationEmailIndex.$emailHash[".read"], "email index child not publicly readable");
 assert(rules.registrationEmailIndex.$emailHash[".write"].includes("!data.exists()"), "email index public create-only");
-// Registration-number lookup node: admin-only now, legacy data untouched.
 assert(String(rules.registrationStatusLookup[".read"]).includes("manaansh2"), "statusLookup read admin-only");
 assert(!rules.registrationStatusLookup.$registrationNumber[".read"], "statusLookup child not publicly readable");
 assert(!rules.registrationStatusLookup.$registrationNumber[".write"].includes("!data.exists()"), "statusLookup no public create");
 
 // --- Transitional rules (published before the site) ---
 const transitional = JSON.parse(fs.readFileSync("database.rules.transitional.json", "utf8")).rules;
-const tChild = transitional.registrationStatus.$applicationId;
-assert(tChild.dobVerifier && tChild.emailHash, "transitional rules accept dobVerifier and emailHash");
-assert(tChild[".validate"].includes("hasChild('emailHash') || newData.hasChild('dobVerifier')"), "transitional validate accepts either verifier");
+assert(transitional.registrationStatus.$applicationId, "transitional keeps legacy status node for old clients/backfill");
+assert(transitional.registrationStatusByKey.$statusKey, "transitional adds re-keyed status node");
+assert(!transitional.registrationStatusByKey.$statusKey.dobVerifier, "transitional re-keyed record stores no verifier");
 
-// --- Verifier derivation + normalization (mirrors src/firebase.js) ---
+// --- Status-key derivation + normalization (mirrors src/firebase.js) ---
 const sha256 = (text) => crypto.createHash("sha256").update(text).digest("hex");
 const normalizeApplicationId = (identifier) => {
   const compact = String(identifier || "").replace(/\s+/g, "").toUpperCase();
@@ -71,7 +71,7 @@ assert(dobVerifier("GLC27-APP-FFEAD181B5", "") === "", "missing DOB no verifier"
 
 // --- Source wiring ---
 const fb = fs.readFileSync("src/firebase.js", "utf8");
-for (const needle of ["registrationStatus/", "registrationEmailIndex/", "lookupRegistrationStatus", "syncRegistrationIndexes", "registrationDobVerifier", "normalizeApplicationId", "normalizeDateOfBirth"]) {
+for (const needle of ["registrationStatusByKey/", "registrationEmailIndex/", "lookupRegistrationStatus", "syncRegistrationIndexes", "registrationStatusKey", "normalizeApplicationId", "normalizeDateOfBirth"]) {
   assert(fb.includes(needle), `firebase.js missing ${needle}`);
 }
 assert(!fb.includes("registrationStatusLookup/"), "firebase.js must not write/read registrationStatusLookup");
@@ -80,4 +80,4 @@ assert(!fb.includes("value.emailHash"), "lookup must not check email hash");
 const questionnaire = fs.readFileSync("src/questionnaire.jsx", "utf8");
 assert(questionnaire.includes("date of birth you registered with"), "lookup UI asks DOB");
 assert(!questionnaire.includes("registration number, plus the email"), "lookup UI drops email/reg-number");
-console.log("status-index ok: App ID + DOB verifier, rules final+transitional");
+console.log("status-index ok: App ID + DOB re-keyed node, no stored verifier, rules final+transitional");
